@@ -27,7 +27,13 @@ export async function GET(req) {
     return Response.json({ status: "error", message: "Missing CheckoutRequestID" }, { status: 400 });
   }
 
-  const stored = getTransactionStatus(checkoutId);
+  let stored;
+  try {
+    stored = await getTransactionStatus(checkoutId);
+  } catch (error) {
+    console.error('[M-PESA Status] Persistent store unavailable:', error.message);
+    return Response.json({ status: 'service_error', message: 'Payment verification is temporarily unavailable. Please contact the institution; do not pay again.' }, { status: 503 });
+  }
   if (stored.status === 'failed') {
     return Response.json(stored);
   }
@@ -97,7 +103,7 @@ export async function GET(req) {
         amount: stored.amount,
         queryConfirmedAt: new Date().toISOString(),
       };
-      setTransactionStatus(checkoutId, 'success', 'Payment completed successfully', success);
+      await setTransactionStatus(checkoutId, 'confirming_receipt', 'Payment completed. Waiting for the M-PESA callback receipt.', success);
       return Response.json({
         ...success,
         status: 'confirming_receipt',
@@ -111,7 +117,7 @@ export async function GET(req) {
       // This allows a late-arriving webhook to cleanly overwrite the DB state to 'success'.
       const isTimeout = String(data.ResultCode) === '1037';
       if (!isTimeout) {
-        setTransactionStatus(checkoutId, 'failed', data.ResultDesc || 'Payment was not completed', {
+        await setTransactionStatus(checkoutId, 'failed', data.ResultDesc || 'Payment was not completed', {
           resultCode: data.ResultCode,
         });
       }
