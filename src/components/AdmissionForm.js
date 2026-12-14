@@ -288,6 +288,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
       
       const pollStatus = async () => {
         attempts++;
+        let serverRetryAfterMs = 0;
         try {
           const statusRes = await fetch(`/api/mpesa-status?CheckoutRequestID=${checkoutId}`);
           const statusText = await statusRes.text();
@@ -300,6 +301,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
               message: "M-PESA verification returned an invalid server response.",
             };
           }
+          serverRetryAfterMs = Number(statusData.retryAfterSeconds || 0) * 1000;
 
           // ── Terminal success ──────────────────────────────────
           if (statusData.status === "success") {
@@ -380,8 +382,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
         }
 
         const backoffMs = Math.min(60_000, 15_000 * (2 ** Math.min(attempts - 1, 2)));
-        const serverDelayMs = Number(statusData?.retryAfterSeconds || 0) * 1000;
-        pollRef.current = setTimeout(pollStatus, Math.max(backoffMs, serverDelayMs));
+        pollRef.current = setTimeout(pollStatus, Math.max(backoffMs, serverRetryAfterMs));
       };
 
       pollRef.current = setTimeout(pollStatus, 15000);
