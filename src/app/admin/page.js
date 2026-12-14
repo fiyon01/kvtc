@@ -737,46 +737,49 @@ export default function AdminDashboard() {
           {/* ── APPLICATIONS & PAYMENTS ── */}
           {activeTab === 'applications' && (
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
                 <div>
-                  <h2 style={{ fontFamily: 'var(--serif)', margin: 0, fontSize: '22px' }}>Applications & Payments</h2>
-                  <p style={{ color: '#888', margin: '4px 0 0', fontSize: '13px' }}>View all student applications and M-PESA payments.</p>
+                  <div style={{ color: '#0F6E56', fontSize: 10, fontWeight: 900, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 8 }}>Admissions operations</div>
+                  <h2 style={{ fontFamily: 'var(--serif)', margin: 0, fontSize: 28, color: '#183444' }}>Applications & Payments</h2>
+                  <p style={{ color: '#71818a', margin: '7px 0 0', fontSize: 13 }}>Live records from Supabase — applications matched to their M-PESA checkout transactions.</p>
                 </div>
+                <button onClick={refreshAdmissionsDashboard} disabled={admissionsDashboard.loading} style={{ ...btnStyle, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '11px 16px' }}><RefreshCw size={14} /> {admissionsDashboard.loading ? 'Refreshing…' : 'Refresh records'}</button>
               </div>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '800px' }}>
-                  <thead>
-                    <tr style={{ background: '#f8f7f4', borderBottom: '2px solid #eee' }}>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Date</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Name</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Course Applied</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Phone / Email</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Amount Paid</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(db.applications || []).length === 0 ? (
-                      <tr>
-                        <td colSpan="6" style={{ padding: '24px', textAlign: 'center', color: '#888' }}>No applications received yet.</td>
-                      </tr>
-                    ) : (
-                      db.applications.map(app => (
-                        <tr key={app.id} style={{ borderBottom: '1px solid #eee' }}>
-                          <td style={{ padding: '16px', fontSize: '13px' }}>{new Date(app.date).toLocaleDateString()}</td>
-                          <td style={{ padding: '16px', fontSize: '14px', fontWeight: 600 }}>{app.name}</td>
-                          <td style={{ padding: '16px', fontSize: '13px', color: '#0F6E56' }}>{app.course}</td>
-                          <td style={{ padding: '16px', fontSize: '13px' }}>{app.phone}<br/><span style={{ color: '#888', fontSize: '12px' }}>{app.email}</span></td>
-                          <td style={{ padding: '16px', fontSize: '14px', fontWeight: 600 }}>KSh {app.amount}</td>
-                          <td style={{ padding: '16px' }}>
-                            <span style={{ display: 'inline-block', background: '#E1F5EE', color: '#0F6E56', padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 600 }}>{app.status}</span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+              {admissionsDashboard.error ? <div style={{ border: '1px solid #f2d2cc', background: '#fff8f6', borderRadius: 14, padding: 18, color: '#9b3d2f', marginBottom: 20 }}><div style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 800, marginBottom: 5 }}><AlertCircle size={17} /> Supabase records unavailable</div><p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>{admissionsDashboard.error}</p></div> : null}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(155px,1fr))', gap: 12, marginBottom: 24 }}>
+                {[
+                  ['Applications', admissionsDashboard.summary.totalApplications || 0, Users, '#176b55'],
+                  ['Successful payments', admissionsDashboard.summary.successfulPayments || 0, CreditCard, '#2378a8'],
+                  ['Pending payments', admissionsDashboard.summary.pendingPayments || 0, Clock, '#b7791f'],
+                  ['Needs review', admissionsDashboard.summary.reviewRequiredPayments || 0, AlertCircle, '#b5473a'],
+                  ['Collected', `KSh ${Number(admissionsDashboard.summary.totalCollected || 0).toLocaleString('en-KE')}`, Wallet, '#176b55'],
+                ].map(([label, value, Icon, color]) => <div key={label} style={{ padding: 17, border: '1px solid #e8eef0', borderRadius: 15, background: '#fbfcfc' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}><span style={{ color: '#74838a', fontSize: 11, fontWeight: 750 }}>{label}</span><span style={{ width: 30, height: 30, borderRadius: 10, background: `${color}12`, display: 'grid', placeItems: 'center', color }}><Icon size={15} /></span></div><div style={{ color: '#1d3542', fontWeight: 850, fontSize: 22, letterSpacing: '-.04em' }}>{admissionsDashboard.loading ? '—' : value}</div></div>)}
               </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+                <h3 style={{ color: '#203b49', fontSize: 16, margin: 0 }}>Submitted applications <span style={{ color: '#92a0a6', fontSize: 12, fontWeight: 600 }}>({admissionsDashboard.applications.length})</span></h3>
+                <div style={{ position: 'relative', width: 'min(100%,320px)' }}><Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: '#82939b' }} /><input value={applicationSearch} onChange={e => setApplicationSearch(e.target.value)} placeholder="Search name, course, phone or receipt…" style={{ width: '100%', border: '1px solid #dfe7ea', borderRadius: 10, padding: '10px 12px 10px 36px', fontSize: 12, outlineColor: '#0F6E56' }} /></div>
+              </div>
+              <div style={{ border: '1px solid #e8eef0', borderRadius: 14, overflow: 'hidden', marginBottom: 30 }}>
+                <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', textAlign: 'left' }}>
+                  <thead><tr style={{ background: '#f5f8f8' }}>{['Applicant','Course','Contact','M-PESA receipt','Amount','Payment status','Submitted'].map(h => <th key={h} style={{ padding: '13px 14px', color: '#72828a', fontSize: 10, fontWeight: 850, letterSpacing: '.08em', textTransform: 'uppercase' }}>{h}</th>)}</tr></thead>
+                  <tbody>{admissionsDashboard.loading ? <tr><td colSpan={7} style={{ padding: 30, textAlign: 'center', color: '#87959b' }}>Loading records from Supabase…</td></tr> : admissionsDashboard.error ? <tr><td colSpan={7} style={{ padding: 30, textAlign: 'center', color: '#87959b' }}>Records could not be loaded.</td></tr> : admissionsDashboard.applications.filter(app => [app.applicant_name,app.course,app.phone,app.email,app.payment_reference].join(' ').toLowerCase().includes(applicationSearch.toLowerCase())).map(app => <tr key={app.id} style={{ borderTop: '1px solid #edf1f2' }}>
+                    <td style={{ padding: '14px', color: '#203b49', fontSize: 13, fontWeight: 800 }}>{app.applicant_name}<div style={{ color: '#9aa6ab', fontSize: 10, fontWeight: 500, marginTop: 3 }}>ID: {app.id.slice(0,8)}</div></td>
+                    <td style={{ padding: '14px', color: '#176b55', fontSize: 12, fontWeight: 750 }}>{app.course}</td>
+                    <td style={{ padding: '14px', fontSize: 11, color: '#53656d' }}>{app.phone}<div style={{ color: '#9aa6ab', marginTop: 3 }}>{app.email}</div></td>
+                    <td style={{ padding: '14px', fontSize: 11, fontWeight: 800, color: '#344c58' }}>{app.payment_reference || '—'}</td>
+                    <td style={{ padding: '14px', fontSize: 12, fontWeight: 800, color: '#203b49' }}>KSh {Number(app.admission_amount || 0).toLocaleString('en-KE')}</td>
+                    <td style={{ padding: '14px' }}><span style={{ display: 'inline-flex', padding: '5px 9px', borderRadius: 99, background: app.transaction_status === 'success' ? '#e5f6ef' : app.transaction_status === 'review_required' ? '#fff2e0' : '#edf2f5', color: app.transaction_status === 'success' ? '#176b55' : app.transaction_status === 'review_required' ? '#a15c13' : '#637781', fontSize: 10, fontWeight: 850 }}>{(app.transaction_status || 'unknown').replaceAll('_',' ')}</span></td>
+                    <td style={{ padding: '14px', color: '#7e8d94', fontSize: 11, whiteSpace: 'nowrap' }}>{app.created_at ? new Date(app.created_at).toLocaleDateString('en-KE') : '—'}</td>
+                  </tr>)}{!admissionsDashboard.loading && !admissionsDashboard.error && admissionsDashboard.applications.filter(app => [app.applicant_name,app.course,app.phone,app.email,app.payment_reference].join(' ').toLowerCase().includes(applicationSearch.toLowerCase())).length === 0 && <tr><td colSpan={7} style={{ padding: 30, textAlign: 'center', color: '#87959b' }}>No matching applications found.</td></tr>}</tbody>
+                </table></div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}><h3 style={{ color: '#203b49', fontSize: 16, margin: 0 }}>M-PESA transaction ledger</h3><span style={{ color: '#84939a', fontSize: 11 }}>Latest {admissionsDashboard.transactions.length} transactions from Supabase</span></div>
+              <div style={{ border: '1px solid #e8eef0', borderRadius: 14, overflow: 'hidden' }}><div style={{ overflowX: 'auto' }}><table style={{ width: '100%', minWidth: 850, borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead><tr style={{ background: '#f5f8f8' }}>{['Date','Applicant / Course','Phone','Checkout reference','Receipt','Amount','Status'].map(h => <th key={h} style={{ padding: '13px 14px', color: '#72828a', fontSize: 10, fontWeight: 850, letterSpacing: '.08em', textTransform: 'uppercase' }}>{h}</th>)}</tr></thead>
+                <tbody>{admissionsDashboard.loading ? <tr><td colSpan={7} style={{ padding: 25, textAlign: 'center', color: '#87959b' }}>Loading transactions…</td></tr> : admissionsDashboard.transactions.map(tx => <tr key={tx.checkout_request_id} style={{ borderTop: '1px solid #edf1f2' }}>
+                  <td style={{ padding: 13, fontSize: 11, color: '#7e8d94' }}>{tx.updated_at ? new Date(tx.updated_at).toLocaleString('en-KE') : '—'}</td><td style={{ padding: 13, fontSize: 12, color: '#203b49', fontWeight: 750 }}>{tx.applicant_name || 'Applicant not submitted'}<div style={{ color: '#93a0a6', fontSize: 10, fontWeight: 500 }}>{tx.course}</div></td><td style={{ padding: 13, fontSize: 11 }}>{tx.payment_phone || tx.phone || '—'}</td><td style={{ padding: 13, fontSize: 10, color: '#637781' }}>{tx.checkout_request_id}</td><td style={{ padding: 13, fontSize: 11, fontWeight: 800 }}>{tx.payment_reference || 'Awaiting receipt'}</td><td style={{ padding: 13, fontSize: 12, fontWeight: 800 }}>KSh {Number(tx.amount || 0).toLocaleString('en-KE')}</td><td style={{ padding: 13 }}><span style={{ fontSize: 10, fontWeight: 850, textTransform: 'capitalize', color: tx.status === 'success' ? '#176b55' : tx.status === 'review_required' ? '#a15c13' : tx.status === 'failed' ? '#b5473a' : '#9a6a1c' }}>{String(tx.status || '').replaceAll('_',' ')}</span></td>
+                </tr>)}{!admissionsDashboard.loading && !admissionsDashboard.error && admissionsDashboard.transactions.length === 0 && <tr><td colSpan={7} style={{ padding: 25, textAlign: 'center', color: '#87959b' }}>No M-PESA transactions have been recorded yet.</td></tr>}</tbody>
+              </table></div></div>
             </div>
           )}
 
