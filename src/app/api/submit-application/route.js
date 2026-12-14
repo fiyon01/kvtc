@@ -47,6 +47,12 @@ export async function POST(req) {
     const checkoutRequestId = String(formData.get('checkoutRequestId') || '').trim();
     const formPdfFile = formData.get('formPdf');
     const letterPdfFile = formData.get('letterPdf');
+    if (!formPdfFile || formPdfFile.size === 0 || formPdfFile.type !== 'application/pdf') {
+      return NextResponse.json({
+        success: false,
+        message: 'The completed application form PDF is missing. Please regenerate the form and try again.',
+      }, { status: 400 });
+    }
     if (
       (formPdfFile?.size || 0) > 10 * 1024 * 1024
       || (letterPdfFile?.size || 0) > 10 * 1024 * 1024
@@ -114,6 +120,7 @@ export async function POST(req) {
         payment_phone: paymentPhone,
         status: 'submitted',
         email_status: 'pending',
+        application_pdf_status: 'pending',
       })
       .select('id')
       .single();
@@ -132,6 +139,43 @@ export async function POST(req) {
       }
       console.error('[Admissions] Application persistence failed:', saveError.message);
       return NextResponse.json({ success: false, message: 'We could not securely save your application. Please contact KVTC; do not pay again.' }, { status: 503 });
+    }
+
+    // Keep the exact student-submitted application PDF in private Supabase Storage.
+    // Email remains a notification channel; it is no longer the only copy of the document.
+    const formBuffer = Buffer.from(await formPdfFile.arrayBuffer());
+    const safeApplicantName = String(name).trim().replace(/[^a-z0-9_-]+/gi, '_').slice(0, 70) || 'Applicant';
+    const applicationPdfName = `Application_${safeApplicantName}.pdf`;
+    const applicationPdfPath = `${savedApplication.id}/application-form.pdf`;
+    const { error: documentUploadError } = await supabase.storage
+      .from('kvtc-application-documents')
+      .upload(applicationPdfPath, formBuffer, {
+        contentType: 'application/pdf',
+        cacheControl: '3600',
+        upsert: false,
+      });
+
+    if (documentUploadError) {
+      console.error('[Admissions] Application PDF storage failed:', documentUploadError.message);
+      await supabase.from('admission_applications')
+        .update({ application_pdf_status: 'failed' })
+        .eq('id', savedApplication.id);
+    } else {
+      const { error: documentRecordError } = await supabase.from('admission_applications')
+        .update({
+          application_pdf_path: applicationPdfPath,
+          application_pdf_name: applicationPdfName,
+          application_pdf_uploaded_at: new Date().toISOString(),
+          application_pdf_status: 'available',
+        })
+        .eq('id', savedApplication.id);
+      if (documentRecordError) {
+        console.error('[Admissions] Application PDF metadata save failed:', documentRecordError.message);
+        await supabase.storage.from('kvtc-application-documents').remove([applicationPdfPath]);
+        await supabase.from('admission_applications')
+          .update({ application_pdf_status: 'failed' })
+          .eq('id', savedApplication.id);
+      }
     }
 
     // The application is durably recorded before any email delivery is attempted.
@@ -350,7 +394,6 @@ export async function POST(req) {
     // Convert submitted PDFs and generate a separate course-specific requirements PDF.
     // The existing admission-letter PDF is deliberately left untouched.
     const letterBuffer = letterPdfFile ? Buffer.from(await letterPdfFile.arrayBuffer()) : null;
-    const formBuffer = formPdfFile ? Buffer.from(await formPdfFile.arrayBuffer()) : null;
     const selectedCourse = findCourseByName(institutionData.courses, course);
     let requirementsPdfBuffer;
     try {
