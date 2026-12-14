@@ -101,7 +101,7 @@ export async function POST(req) {
         }, { status: 503 });
       }
 
-      const callbackPath = callbackEndpoint.pathname.replace(/\\/+$/, '');
+      const callbackPath = callbackEndpoint.pathname.endsWith('/') ? callbackEndpoint.pathname.slice(0, -1) : callbackEndpoint.pathname;
       if (
         callbackEndpoint.protocol !== 'https:' ||
         !callbackEndpoint.hostname ||
