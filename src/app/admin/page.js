@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Settings, Wallet, Building, LayoutGrid, GraduationCap, Calendar, FileText, Image as ImageIcon, HelpCircle, Phone, Mail, FileCheck, BarChart3, Lock, BrainCircuit } from 'lucide-react';
+import { Settings, Wallet, Building, LayoutGrid, GraduationCap, Calendar, FileText, Image as ImageIcon, HelpCircle, Phone, Mail, FileCheck, BarChart3, Lock, BrainCircuit, RefreshCw, Users, CreditCard, Clock, AlertCircle, ArrowUpRight, Search } from 'lucide-react';
 import AriaInsightsPanel from '@/components/admin/AriaInsightsPanel';
 
 const COURSES_PER_PAGE = 6;
@@ -18,6 +18,8 @@ export default function AdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [analytics, setAnalytics] = useState({ loading: true, topCourses: [], recentEvents: [], funnelData: [], totalEvents: 0, eventsToday: 0, uniqueCourses: 0, error: null });
+  const [admissionsDashboard, setAdmissionsDashboard] = useState({ loading: true, error: '', summary: {}, applications: [], transactions: [], source: '' });
+  const [applicationSearch, setApplicationSearch] = useState('');
   const [funnel, setFunnel] = useState({ loading: true, page_visits: 0, aria_chats: 0, apply_starts: 0, apply_completes: 0, enrolled: 0 });
   const [leads, setLeads] = useState({ loading: true, list: [], total: 0 });
   const [enrolledInput, setEnrolledInput] = useState('');
@@ -41,10 +43,23 @@ export default function AdminDashboard() {
       .catch(() => setLeads({ loading: false, list: [], total: 0 }));
   };
 
+  const refreshAdmissionsDashboard = async () => {
+    setAdmissionsDashboard(state => ({ ...state, loading: true, error: '' }));
+    try {
+      const response = await fetch('/api/admin/admissions-dashboard', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load Supabase admissions data.');
+      setAdmissionsDashboard({ loading: false, error: '', ...data });
+    } catch (error) {
+      setAdmissionsDashboard(state => ({ ...state, loading: false, error: error.message || 'Could not load admissions data.' }));
+    }
+  };
+
   useEffect(() => {
-    if (activeTab !== 'analytics') return;
-    refreshAnalytics();
-  }, [activeTab]);
+    if (!auth.authenticated) return;
+    if (activeTab === 'analytics' || activeTab === 'applications') refreshAdmissionsDashboard();
+    if (activeTab === 'analytics') refreshAnalytics();
+  }, [activeTab, auth.authenticated]);
 
   useEffect(() => {
     fetch('/api/data')
@@ -214,6 +229,12 @@ export default function AdminDashboard() {
     { id: 'aria', label: 'ARIA Knowledge', icon: <BrainCircuit size={16} /> },
     { id: 'security', label: 'Security', icon: <Lock size={16} /> },
   ];
+  const navGroups = [
+    { title: 'Workspace', ids: ['analytics', 'applications'] },
+    { title: 'Academic Management', ids: ['courses', 'departments', 'fees', 'letter', 'events'] },
+    { title: 'Website & Content', ids: ['general', 'about', 'blog', 'faqs', 'gallery', 'contact'] },
+    { title: 'System', ids: ['aria', 'security'] },
+  ];
   const mobilePrimaryTabs = ['analytics', 'courses', 'blog', 'applications'];
   const mobilePrimary = tabs.filter(tab => mobilePrimaryTabs.includes(tab.id));
   const mobileMoreGroups = [
@@ -251,6 +272,12 @@ export default function AdminDashboard() {
     <div style={{ minHeight: '100vh', background: '#f0f2f5', fontFamily: 'var(--sans)', overflowX: 'hidden' }}>
       <style>{`
         .admin-layout, .admin-content, .admin-content * { box-sizing: border-box; }
+        .admin-sidebar { scrollbar-width: thin; scrollbar-color: rgba(180,220,205,.35) transparent; }
+        .admin-sidebar::-webkit-scrollbar { width: 6px; }
+        .admin-sidebar::-webkit-scrollbar-track { background: transparent; }
+        .admin-sidebar::-webkit-scrollbar-thumb { background: rgba(180,220,205,.3); border: 0; }
+        @media (min-width: 1600px) { .admin-content { padding: 42px !important; } }
+        @media (max-width: 1100px) and (min-width: 769px) { .admin-sidebar { width: 246px !important; flex-basis: 246px !important; } .admin-layout { gap: 16px !important; padding: 18px !important; } .admin-content { padding: 22px !important; } }
         @media (max-width: 768px) {
           .admin-layout { flex-direction: column !important; padding: 0 0 100px !important; gap: 0 !important; }
           .admin-sidebar { display: none !important; }
@@ -290,27 +317,32 @@ export default function AdminDashboard() {
         <style>{`@media(max-width:768px){.admin-header-title{font-size:16px!important;}}`}</style>
       </div>
 
-      <div className="admin-layout" style={{ display: 'flex', maxWidth: '1300px', margin: '0 auto', gap: '24px', padding: '24px', alignItems: 'flex-start' }}>
+      <div className="admin-layout" style={{ display: 'flex', width: '100%', maxWidth: '1760px', margin: '0 auto', gap: '26px', padding: '28px clamp(18px, 2.4vw, 42px)', alignItems: 'flex-start' }}>
 
         {/* Sidebar */}
-        <div className="admin-sidebar" style={{ width: '240px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '5px', background: 'linear-gradient(180deg,#10251f,#0F3F35)', borderRadius: '20px', padding: '14px', boxShadow: '0 18px 50px rgba(4,28,22,0.18)', position: 'sticky', top: '88px', maxHeight: 'calc(100vh - 120px)', overflowY: 'auto', border: '1px solid rgba(255,255,255,.08)' }}>
-          {tabs.map(t => (
-            <button key={t.id} onClick={() => { setActiveTab(t.id); setSidebarOpen(false); }} style={{
-              display: 'flex', alignItems: 'center', gap: '10px',
-              textAlign: 'left', padding: '12px 14px', borderRadius: '13px', border: activeTab === t.id ? '1px solid rgba(255,255,255,.28)' : '1px solid transparent', cursor: 'pointer',
-              background: activeTab === t.id ? 'linear-gradient(135deg,#1D9E75,#378ADD)' : 'transparent',
-              color: activeTab === t.id ? '#fff' : 'rgba(255,255,255,.72)',
-              fontWeight: activeTab === t.id ? 800 : 650,
-              fontSize: '13px', transition: '0.2s',
-            }}>
-              {t.icon}
-              {t.label}
-            </button>
+        <aside className="admin-sidebar" style={{ width: '292px', flex: '0 0 292px', display: 'flex', flexDirection: 'column', gap: '18px', background: 'linear-gradient(160deg,#102c27 0%,#0b4035 55%,#123c50 100%)', borderRadius: '22px', padding: '20px 15px', boxShadow: '0 22px 60px rgba(4,28,22,0.19)', position: 'sticky', top: '88px', maxHeight: 'calc(100vh - 112px)', overflowY: 'auto', border: '1px solid rgba(255,255,255,.10)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '2px 9px 15px', borderBottom: '1px solid rgba(255,255,255,.12)' }}>
+            <div style={{ width: 42, height: 42, borderRadius: 13, background: 'rgba(255,255,255,.12)', display: 'grid', placeItems: 'center' }}><img src="/kvtc_logo.png" alt="" style={{ width: 31, height: 31, objectFit: 'contain' }} /></div>
+            <div><div style={{ color: '#fff', fontSize: 13, fontWeight: 850, letterSpacing: '.02em' }}>KVTC CONTROL</div><div style={{ color: 'rgba(226,245,238,.62)', fontSize: 10, marginTop: 3, letterSpacing: '.12em', textTransform: 'uppercase' }}>Administration</div></div>
+          </div>
+          {navGroups.map(group => (
+            <div key={group.title}>
+              <div style={{ padding: '0 11px 8px', color: 'rgba(209,235,225,.48)', fontSize: 9, fontWeight: 900, letterSpacing: '.16em', textTransform: 'uppercase' }}>{group.title}</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {group.ids.map(id => {
+                  const t = tabs.find(tab => tab.id === id);
+                  if (!t) return null;
+                  const active = activeTab === t.id;
+                  return <button key={t.id} onClick={() => { setActiveTab(t.id); setSidebarOpen(false); }} aria-current={active ? 'page' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '11px 12px', borderRadius: 12, border: active ? '1px solid rgba(166,237,210,.28)' : '1px solid transparent', cursor: 'pointer', background: active ? 'linear-gradient(110deg,rgba(29,158,117,.34),rgba(47,121,183,.25))' : 'transparent', color: active ? '#fff' : 'rgba(239,249,245,.72)', fontWeight: active ? 800 : 600, fontSize: 12.5, transition: 'background .18s ease, color .18s ease', boxShadow: active ? 'inset 3px 0 0 #53d6a5' : 'none' }}>{t.icon}<span style={{ flex: 1 }}>{t.label}</span>{active && <span style={{ width: 6, height: 6, borderRadius: 99, background: '#65e0b2' }} />}</button>;
+                })}
+              </div>
+            </div>
           ))}
-        </div>
+          <div style={{ marginTop: 'auto', padding: '13px 12px', borderRadius: 13, background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.08)' }}><div style={{ color: '#dff7ed', fontSize: 11, fontWeight: 750 }}>Institution workspace</div><div style={{ color: 'rgba(226,245,238,.55)', fontSize: 10, lineHeight: 1.5, marginTop: 4 }}>Admissions, finance and website operations in one place.</div></div>
+        </aside>
 
         {/* Content Area */}
-        <div className="admin-content" style={{ flex: 1, background: '#fff', padding: '32px', borderRadius: '14px', boxShadow: '0 2px 12px rgba(0,0,0,0.04)', minWidth: 0 }}>
+        <div className="admin-content" style={{ flex: 1, background: '#fff', padding: 'clamp(22px, 2.4vw, 40px)', borderRadius: '20px', boxShadow: '0 10px 40px rgba(15,42,54,0.055)', border: '1px solid #e9eff1', minWidth: 0, minHeight: 'calc(100vh - 120px)' }}>
 
           {/* ── GENERAL SETTINGS ── */}
           {activeTab === 'general' && (
