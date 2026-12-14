@@ -367,10 +367,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
           }
         } catch {
           if (attempts >= maxAttempts) {
-            clearTimeout(pollRef.current);
-            pollRef.current = null;
-            setStep("receipt_pending");
-            setLoading(false);
+            notifyPaymentPending();
             return;
           }
         }
