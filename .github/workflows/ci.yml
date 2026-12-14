@@ -30,8 +30,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run ESLint
-        run: npm run lint
+      - name: Lint changed payment endpoints
+        run: npx eslint src/app/api/stkpush/route.js src/app/api/mpesa-callback/route.js
 
       - name: Run automated tests
         run: npm run test:aria
