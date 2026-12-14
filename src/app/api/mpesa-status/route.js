@@ -100,10 +100,10 @@ export async function GET(req) {
     });
     const data = await readDarajaResponse(response);
 
-    if (!response.ok && !isPendingResponse(data)) {
-      const faultText = String(data?.fault?.faultstring || data?.errorMessage || '');
-      const spikeArrest = /spike arrest|ratelimit|rate limit/i.test(faultText)
-        || data?.fault?.detail?.errorcode === 'policies.ratelimit.SpikeArrestViolation';
+    const faultText = String(data?.fault?.faultstring || data?.errorMessage || '');
+    const spikeArrest = /spike arrest|ratelimit|rate limit/i.test(faultText)
+      || data?.fault?.detail?.errorcode === 'policies.ratelimit.SpikeArrestViolation';
+    if (spikeArrest || (!response.ok && !isPendingResponse(data))) {
       console.warn('[M-PESA Status] Daraja query failed; preserving pending state:', {
         httpStatus: response.status,
         fault: data?.fault?.detail?.errorcode || null,
