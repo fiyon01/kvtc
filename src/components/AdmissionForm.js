@@ -206,10 +206,10 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
     };
   }, []);
 
-  const notifyPaymentPending = () => {
+  const notifyPaymentPending = (reason = "receipt_pending") => {
     clearTimeout(pollRef.current);
     pollRef.current = null;
-    if (pendingCheckoutRef.current) onPending?.(email, pendingCheckoutRef.current);
+    if (pendingCheckoutRef.current) onPending?.(email, pendingCheckoutRef.current, reason);
     setStep("receipt_pending");
     setLoading(false);
   };
@@ -288,6 +288,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
       
       const pollStatus = async () => {
         attempts++;
+        let serverRetryAfterMs = 0;
         try {
           const statusRes = await fetch(`/api/mpesa-status?CheckoutRequestID=${checkoutId}`);
           const statusText = await statusRes.text();
@@ -300,6 +301,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
               message: "M-PESA verification returned an invalid server response.",
             };
           }
+          serverRetryAfterMs = Number(statusData.retryAfterSeconds || 0) * 1000;
 
           // ── Terminal success ──────────────────────────────────
           if (statusData.status === "success") {
@@ -319,7 +321,14 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
               notifyPaymentPending();
               return;
             }
-            pollRef.current = setTimeout(pollStatus, 8000);
+            pollRef.current = setTimeout(pollStatus, 25000);
+            return;
+          }
+
+          // A callback receipt with an amount mismatch is held for staff review.
+          // Do not keep querying Daraja or ask the applicant to pay again.
+          if (statusData.status === "review_required") {
+            notifyPaymentPending("review_required");
             return;
           }
 
@@ -372,10 +381,11 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
           }
         }
 
-        pollRef.current = setTimeout(pollStatus, 15000);
+        const backoffMs = Math.min(60_000, 15_000 * (2 ** Math.min(attempts - 1, 2)));
+        pollRef.current = setTimeout(pollStatus, Math.max(backoffMs, serverRetryAfterMs));
       };
 
-      pollRef.current = setTimeout(pollStatus, 12000);
+      pollRef.current = setTimeout(pollStatus, 15000);
 
     } catch (err) {
       console.error(err);
@@ -911,7 +921,7 @@ export default function AdmissionForm({
       {pendingPaidSubmission && (
         <div role="alert" style={{ width:"100%", maxWidth:760, boxSizing:"border-box", marginBottom:16, padding:"16px 18px", background:"#fff8e7", border:"1px solid #e8c979", borderRadius:12, color:"#59420c", fontFamily:"var(--sans)" }}>
           <strong style={{ display:"block", marginBottom:6 }}>Your payment has been confirmed. Do not pay again.</strong>
-          <p style={{ margin:"0 0 12px", fontSize:13, lineHeight:1.5 }}>{pendingPaidSubmission.receiptPending ? "The M-PESA receipt has not reached KVTC yet. Do not pay again. Keep your M-PESA confirmation message and contact the admissions office for verification." : "The application submission did not finish. Your payment details are retained on this page so you can retry submitting the same application without making another payment."}</p>
+          <p style={{ margin:"0 0 12px", fontSize:13, lineHeight:1.5 }}>{pendingPaidSubmission.paymentReviewRequired ? "Safaricom confirmed a payment, but its amount needs to be reconciled with the checkout. Do not pay again. Keep your M-PESA confirmation message and contact the admissions office." : pendingPaidSubmission.receiptPending ? "The M-PESA receipt has not reached KVTC yet. Do not pay again. Keep your M-PESA confirmation message and contact the admissions office for verification." : "The application submission did not finish. Your payment details are retained on this page so you can retry submitting the same application without making another payment."}</p>
           {!pendingPaidSubmission.receiptPending && <button type="button" onClick={() => handlePaymentSuccess(pendingPaidSubmission.userEmail, pendingPaidSubmission.payment)} style={{ padding:"10px 16px", border:0, borderRadius:8, background:"#0F6E56", color:"#fff", fontWeight:700, cursor:"pointer" }}>Retry application submission</button>}
         </div>
       )}
@@ -980,7 +990,7 @@ export default function AdmissionForm({
           application={{ name: form.name, idNo: form.idNo, course: form.course }}
           onClose={()=>setPaymentModal(false)}
           onSuccess={handlePaymentSuccess}
-          onPending={(userEmail, payment) => setPendingPaidSubmission({ userEmail, payment, receiptPending: true })}
+          onPending={(userEmail, payment, reason) => setPendingPaidSubmission({ userEmail, payment, receiptPending: reason !== "review_required", paymentReviewRequired: reason === "review_required" })}
         />
       )}
       

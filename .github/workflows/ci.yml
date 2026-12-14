@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/mpesa-callback-delivery
+      - fix/mpesa-query-reconciliation
   pull_request:
     branches:
       - main
@@ -31,7 +32,7 @@ jobs:
         run: npm ci
 
       - name: Lint changed payment endpoints
-        run: npx eslint src/app/api/stkpush/route.js src/app/api/mpesa-callback/route.js
+        run: npx eslint src/app/api/stkpush/route.js src/app/api/mpesa-callback/route.js src/app/api/mpesa-status/route.js src/lib/mpesaStore.js
 
       - name: Run automated tests
         run: npm run test:aria
