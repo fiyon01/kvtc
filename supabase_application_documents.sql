@@ -4,7 +4,8 @@
 ALTER TABLE public.admission_applications
   ADD COLUMN IF NOT EXISTS application_pdf_path TEXT,
   ADD COLUMN IF NOT EXISTS application_pdf_name TEXT,
-  ADD COLUMN IF NOT EXISTS application_pdf_uploaded_at TIMESTAMPTZ;
+  ADD COLUMN IF NOT EXISTS application_pdf_uploaded_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS application_pdf_status TEXT NOT NULL DEFAULT 'pending';
 
 CREATE INDEX IF NOT EXISTS admission_applications_course_created_idx
   ON public.admission_applications (course, created_at DESC);
