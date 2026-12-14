@@ -3,6 +3,11 @@ import nodemailer from 'nodemailer';
 import { getMpesaSupabase, getTransactionStatus, isMpesaStoreConfigured } from '@/lib/mpesaStore';
 import { rateLimit, requestIp } from '@/lib/rateLimit';
 import { admissionPaymentAmountIsValid } from '@/lib/mpesaCallbackValidation.mjs';
+import React from 'react';
+import { renderToBuffer } from '@react-pdf/renderer';
+import { CourseRequirementsPDF } from '@/lib/CourseRequirementsPDF';
+import { findCourseByName } from '@/lib/courseRequirements.mjs';
+import institutionData from '@/data/db.json';
 
 export async function POST(req) {
   try {
@@ -314,7 +319,7 @@ export async function POST(req) {
 
                 <tr>
                   <td class="email-section" bgcolor="#ffffff" style="padding:20px 38px 34px;background-color:#ffffff!important;font-family:Arial,Helvetica,sans-serif;">
-                    <p style="margin:0 0 16px;color:#405460;font-size:14px;line-height:1.75;">Your official <strong style="color:#223744;">Admission Letter</strong>, including the Rules &amp; Regulations, is attached to this email. Please review it carefully, print it, sign the required sections, and bring it with you on your admission day.</p>
+                    <p style="margin:0 0 16px;color:#405460;font-size:14px;line-height:1.75;">Your official <strong style="color:#223744;">Admission Letter</strong> and a separate <strong style="color:#223744;">Course Requirements</strong> checklist for your selected programme are attached. Please review both documents and prepare the listed course-specific tools and materials before reporting.</p>
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;background:#f5f8fa;border-radius:10px;">
                       <tr>
                         <td width="40" align="center" valign="top" style="padding:14px 0 14px 14px;color:#2F79B7;font-size:18px;">&#128206;</td>
@@ -342,9 +347,33 @@ export async function POST(req) {
       </html>
     `;
 
-    // Convert PDFs to buffers
+    // Convert submitted PDFs and generate a separate course-specific requirements PDF.
+    // The existing admission-letter PDF is deliberately left untouched.
     const letterBuffer = letterPdfFile ? Buffer.from(await letterPdfFile.arrayBuffer()) : null;
     const formBuffer = formPdfFile ? Buffer.from(await formPdfFile.arrayBuffer()) : null;
+    const selectedCourse = findCourseByName(institutionData.courses, course);
+    let requirementsPdfBuffer;
+    try {
+      requirementsPdfBuffer = await renderToBuffer(
+        <CourseRequirementsPDF
+          studentName={String(name)}
+          course={selectedCourse}
+          requestedCourse={String(course)}
+          kvtcLogoUrl={`${baseUrl}/kvtc_logo.png`}
+          cgokLogoUrl={`${baseUrl}/cgok-logo.png`}
+        />
+      );
+    } catch (pdfError) {
+      console.error('[Admissions] Course requirements PDF generation failed:', pdfError.message);
+      await supabase.from('admission_applications')
+        .update({ email_status: 'failed' })
+        .eq('id', savedApplication.id);
+      return NextResponse.json({
+        success: true,
+        message: 'Your application has been received. Your documents are being prepared; KVTC will send them shortly.',
+        emailPending: true,
+      });
+    }
 
     const adminEmail = process.env.RECEIVER_EMAIL || process.env.EMAIL_USER;
 
@@ -355,13 +384,18 @@ export async function POST(req) {
       replyTo: adminEmail,
       subject: 'Your Admission Letter — Kinoo VTC (' + course + ')',
       html: htmlContent,
-      attachments: letterBuffer ? [
-        {
+      attachments: [
+        ...(letterBuffer ? [{
           filename: 'Admission_Letter_' + name.replace(/\s+/g, '_') + '.pdf',
           content: letterBuffer,
           contentType: 'application/pdf',
+        }] : []),
+        {
+          filename: 'Course_Requirements_' + name.replace(/\s+/g, '_') + '.pdf',
+          content: requirementsPdfBuffer,
+          contentType: 'application/pdf',
         },
-      ] : [],
+      ],
     };
 
     // HTML Email body for Admin
