@@ -1,7 +1,7 @@
 export const runtime = 'nodejs';
 
 import crypto from 'node:crypto';
-import { setTransactionStatus } from '@/lib/mpesaStore';
+import { getTransactionStatus, setTransactionStatus } from '@/lib/mpesaStore';
 
 function validCallbackToken(req) {
   const passkey = process.env.MPESA_PASSKEY;
@@ -80,20 +80,41 @@ export async function POST(req) {
       const receipt = String(metadata.MpesaReceiptNumber || '').trim().toUpperCase();
       const amount = Number(metadata.Amount);
       const hasValidReceipt = /^[A-Z0-9]{8,16}$/.test(receipt);
-      const hasValidAmount = Number.isFinite(amount) && amount === 500;
+      const hasPositiveAmount = Number.isFinite(amount) && amount > 0;
+      const existing = await getTransactionStatus(CheckoutRequestID);
+      const expectedAmount = Number(existing.amount);
+      // Compare the callback with the amount recorded for this checkout. Production
+      // STK initiation independently enforces the official KSh 500 admission fee.
+      // If the callback races ahead of STK persistence, production still requires 500;
+      // sandbox/testing accepts the positive amount returned by Safaricom.
+      const hasMatchingAmount = hasPositiveAmount && (
+        Number.isFinite(expectedAmount) && expectedAmount > 0
+          ? amount === expectedAmount
+          : process.env.MPESA_ENV === 'production'
+            ? amount === 500
+            : true
+      );
+      const paymentStatus = hasValidReceipt && hasMatchingAmount
+        ? 'success'
+        : hasValidReceipt && hasPositiveAmount
+          ? 'review_required'
+          : 'confirming_receipt';
+      const paymentMessage = paymentStatus === 'success'
+        ? 'Payment completed successfully'
+        : paymentStatus === 'review_required'
+          ? 'Safaricom confirmed payment, but the amount differs from the expected checkout amount. KVTC review is required.'
+          : 'Payment received. Waiting for a valid M-PESA receipt and amount verification.';
       await setTransactionStatus(
         CheckoutRequestID,
-        hasValidReceipt && hasValidAmount ? 'success' : 'confirming_receipt',
-        hasValidReceipt && hasValidAmount
-          ? 'Payment completed successfully'
-          : 'Payment received. KVTC is verifying the receipt and the KSh 500 admission fee.',
+        paymentStatus,
+        paymentMessage,
         {
           checkoutRequestId: CheckoutRequestID,
           merchantRequestId: MerchantRequestID,
           paymentReference: hasValidReceipt ? receipt : '',
           paymentDate: parseTransactionDate(metadata.TransactionDate),
           paymentPhone: metadata.PhoneNumber ? String(metadata.PhoneNumber) : '',
-          amount: hasValidAmount ? amount : null,
+          amount: hasPositiveAmount ? amount : null,
         }
       );
     } else {
