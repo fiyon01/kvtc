@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { getMpesaSupabase, getTransactionStatus, isMpesaStoreConfigured } from '@/lib/mpesaStore';
 import { rateLimit, requestIp } from '@/lib/rateLimit';
+import { admissionPaymentAmountIsValid } from '@/lib/mpesaCallbackValidation.mjs';
 
 export async function POST(req) {
   try {
@@ -25,7 +26,7 @@ export async function POST(req) {
     const homeAddress = formData.get('homeAddress') || 'N/A';
     const kinName = formData.get('kinName') || 'N/A';
     const kinTel = formData.get('kinTel') || 'N/A';
-    const admissionAmount = '500';
+    let admissionAmount = '500';
     const rawPaymentReference = String(formData.get('paymentReference') || '').trim();
     const paymentReference = /^[A-Z0-9]{8,16}$/i.test(rawPaymentReference)
       ? rawPaymentReference.toUpperCase()
@@ -77,8 +78,8 @@ export async function POST(req) {
 
     const verifiedPayment = transaction.status === 'success'
       && transaction.checkoutRequestId === checkoutRequestId
-      && transaction.paymentReference === paymentReference
-      && Number(transaction.amount) === 500;
+      && String(transaction.paymentReference || '').trim().toUpperCase() === paymentReference
+      && admissionPaymentAmountIsValid({ amount: transaction.amount, environment: process.env.MPESA_ENV });
     if (!verifiedPayment) {
       return NextResponse.json({
         success: false,
@@ -86,6 +87,7 @@ export async function POST(req) {
       }, { status: 403 });
     }
 
+    admissionAmount = String(Number(transaction.amount));
     paymentDate = transaction.paymentDate || new Date().toISOString();
     paymentPhone = transaction.paymentPhone || phone;
 
@@ -102,7 +104,7 @@ export async function POST(req) {
         home_address: String(homeAddress).trim(),
         next_of_kin_name: String(kinName).trim(),
         next_of_kin_phone: String(kinTel).trim(),
-        admission_amount: 500,
+        admission_amount: Number(admissionAmount),
         payment_date: paymentDate,
         payment_phone: paymentPhone,
         status: 'submitted',
