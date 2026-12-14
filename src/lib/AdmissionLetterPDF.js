@@ -81,6 +81,17 @@ const s = StyleSheet.create({
     paddingRight: 55,
   },
 
+  // Subtle institutional watermark, rendered behind page content.
+  watermark: {
+    position: 'absolute',
+    top: 255,
+    left: 155,
+    width: 300,
+    height: 300,
+    objectFit: 'contain',
+    opacity: 0.055,
+  },
+
   // ── BODY ─────────────────────────────────────────────────────
   body: {
     paddingTop: 10,
@@ -325,6 +336,7 @@ export function AdmissionLetterPDF({ formData = {}, kvtcLogoUrl, cgokLogoUrl }) 
     >
       {/* ── PAGE 1: Admission Letter ── */}
       <Page size="A4" style={s.pageAdmission}>
+        {kvtcLogoUrl ? <Image src={kvtcLogoUrl} style={s.watermark} /> : null}
         <PdfLetterhead kvtcLogoUrl={kvtcLogoUrl} cgokLogoUrl={cgokLogoUrl} />
 
         <View style={s.body}>
@@ -388,12 +400,14 @@ export function AdmissionLetterPDF({ formData = {}, kvtcLogoUrl, cgokLogoUrl }) 
 
       {/* ── PAGE 2: Rules 1–12 ── */}
       <Page size="A4" style={s.pageRules}>
+        {kvtcLogoUrl ? <Image src={kvtcLogoUrl} style={s.watermark} /> : null}
         <Text style={s.rulesTitle}>RULES AND REGULATIONS</Text>
         {renderRules(RULES.slice(0, 12), 0)}
       </Page>
 
       {/* ── PAGE 3: Rules 13–22 + Declaration ── */}
       <Page size="A4" style={s.pageRules}>
+        {kvtcLogoUrl ? <Image src={kvtcLogoUrl} style={s.watermark} /> : null}
         <Text style={s.rulesTitle}>RULES AND REGULATIONS</Text>
         {renderRules(RULES.slice(12), 12)}
 
