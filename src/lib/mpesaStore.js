@@ -89,9 +89,12 @@ export async function setTransactionStatus(checkoutId, status, message, details 
   // Never let a later "pending" write downgrade a confirmed callback.
   const priority = { unknown: 0, pending: 1, failed: 2, confirming_receipt: 3, success: 4 };
   const keepPreviousStatus = (priority[previous.status] ?? 0) > (priority[status] ?? 0);
+  const nonEmptyDetails = Object.fromEntries(
+    Object.entries(details).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  );
   const merged = {
     ...previous,
-    ...details,
+    ...nonEmptyDetails,
     checkoutRequestId: checkoutId,
     status: keepPreviousStatus ? previous.status : status,
     message: keepPreviousStatus ? previous.message : message,
