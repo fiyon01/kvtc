@@ -40,3 +40,21 @@ test('rejects missing, zero, negative, and non-numeric callback amounts', () => 
     }), false);
   }
 });
+
+
+test('requires exactly KSh 500 for production admission submissions', () => {
+  assert.equal(admissionPaymentAmountIsValid({ amount: 500, environment: 'production' }), true);
+  assert.equal(admissionPaymentAmountIsValid({ amount: 1, environment: 'production' }), false);
+});
+
+test('allows a positive callback-verified sandbox test amount', () => {
+  assert.equal(admissionPaymentAmountIsValid({ amount: 1, environment: 'sandbox' }), true);
+  assert.equal(admissionPaymentAmountIsValid({ amount: 500, environment: 'sandbox' }), true);
+});
+
+test('rejects invalid amounts in every environment', () => {
+  for (const amount of [undefined, null, 0, -1, 'not-a-number']) {
+    assert.equal(admissionPaymentAmountIsValid({ amount, environment: 'sandbox' }), false);
+    assert.equal(admissionPaymentAmountIsValid({ amount, environment: 'production' }), false);
+  }
+});
