@@ -632,6 +632,7 @@ export default function AdmissionForm({
   const [reviewCourse, setReviewCourse] = useState(null);
   const [confirmedCourse, setConfirmedCourse] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [pendingPaidSubmission, setPendingPaidSubmission] = useState(null);
   const [form, setForm] = useState(() => {
     // If a specific course is being pre-selected (user clicked Apply on a course),
     // ignore any stale localStorage to ensure the correct course is shown.
@@ -787,6 +788,10 @@ export default function AdmissionForm({
   };
 
   const handleNext = () => {
+    if (pendingPaidSubmission) {
+      showToast('A payment has already been confirmed. Retry the application submission below; do not pay again.', 'warning');
+      return;
+    }
     if (!validateForm()) return;
     if (confirmedCourse !== form.course) {
       const selected = courseList.find(course => course.name === form.course);
@@ -821,6 +826,7 @@ export default function AdmissionForm({
   };
 
   const handlePaymentSuccess = async (userEmail, payment = {}) => {
+    setPendingPaidSubmission({ userEmail, payment });
     setPaymentModal(false);
     setSubmitting(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -891,6 +897,7 @@ export default function AdmissionForm({
       
       try { localStorage.removeItem('kvtc_admission_form'); } catch(e) {}
       
+      setPendingPaidSubmission(null);
       if (onApplicationSuccess) onApplicationSuccess(form.name, userEmail);
       
     } catch (err) {
@@ -906,6 +913,13 @@ export default function AdmissionForm({
 
   return (
     <div style={{fontFamily:"'Times New Roman',serif", background:"#d0cec8", padding:"16px 8px", display:"flex", flexDirection:"column", alignItems:"center", borderRadius: "12px" }}>
+      {pendingPaidSubmission && (
+        <div role="alert" style={{ width:"100%", maxWidth:760, boxSizing:"border-box", marginBottom:16, padding:"16px 18px", background:"#fff8e7", border:"1px solid #e8c979", borderRadius:12, color:"#59420c", fontFamily:"var(--sans)" }}>
+          <strong style={{ display:"block", marginBottom:6 }}>Your payment has been confirmed. Do not pay again.</strong>
+          <p style={{ margin:"0 0 12px", fontSize:13, lineHeight:1.5 }}>The application submission did not finish. Your payment details are retained on this page so you can retry submitting the same application without making another payment.</p>
+          <button type="button" onClick={() => handlePaymentSuccess(pendingPaidSubmission.userEmail, pendingPaidSubmission.payment)} style={{ padding:"10px 16px", border:0, borderRadius:8, background:"#0F6E56", color:"#fff", fontWeight:700, cursor:"pointer" }}>Retry application submission</button>
+        </div>
+      )}
       <style>{`
         input,select{font-size:16px!important;} /* prevents iOS zoom/scroll-jump */
         input:focus,select:focus{outline:none!important;box-shadow:none!important;}
