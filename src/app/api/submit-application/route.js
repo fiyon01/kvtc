@@ -352,15 +352,28 @@ export async function POST(req) {
     const letterBuffer = letterPdfFile ? Buffer.from(await letterPdfFile.arrayBuffer()) : null;
     const formBuffer = formPdfFile ? Buffer.from(await formPdfFile.arrayBuffer()) : null;
     const selectedCourse = findCourseByName(institutionData.courses, course);
-    const requirementsPdfBuffer = await renderToBuffer(
-      <CourseRequirementsPDF
-        studentName={String(name)}
-        course={selectedCourse}
-        requestedCourse={String(course)}
-        kvtcLogoUrl={`${baseUrl}/kvtc_logo.png`}
-        cgokLogoUrl={`${baseUrl}/cgok-logo.png`}
-      />
-    );
+    let requirementsPdfBuffer;
+    try {
+      requirementsPdfBuffer = await renderToBuffer(
+        <CourseRequirementsPDF
+          studentName={String(name)}
+          course={selectedCourse}
+          requestedCourse={String(course)}
+          kvtcLogoUrl={`${baseUrl}/kvtc_logo.png`}
+          cgokLogoUrl={`${baseUrl}/cgok-logo.png`}
+        />
+      );
+    } catch (pdfError) {
+      console.error('[Admissions] Course requirements PDF generation failed:', pdfError.message);
+      await supabase.from('admission_applications')
+        .update({ email_status: 'failed' })
+        .eq('id', savedApplication.id);
+      return NextResponse.json({
+        success: true,
+        message: 'Your application has been received. Your documents are being prepared; KVTC will send them shortly.',
+        emailPending: true,
+      });
+    }
 
     const adminEmail = process.env.RECEIVER_EMAIL || process.env.EMAIL_USER;
 
