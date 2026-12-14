@@ -73,10 +73,59 @@ export async function POST(req) {
     const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
     const shortcode      = process.env.MPESA_SHORTCODE;
     const passkey        = process.env.MPESA_PASSKEY;
-    const callbackUrl    = process.env.MPESA_CALLBACK_URL || 'https://yourdomain.com/api/mpesa-callback';
+    const callbackUrl    = process.env.MPESA_CALLBACK_URL?.trim();
 
     if (process.env.MPESA_ENV === 'production' && numericAmount !== 500) {
       return Response.json({ error: 'The KVTC admission application fee is KSh 500.' }, { status: 400 });
+    }
+
+    // A paid STK request is not useful if Safaricom cannot deliver its result.
+    // Never silently send callbacks to a placeholder or an unintended host.
+    const hasDarajaCredentials = Boolean(consumerKey && consumerSecret && shortcode && passkey);
+    if (hasDarajaCredentials) {
+      if (!callbackUrl) {
+        console.error('[STK Push] MPESA_CALLBACK_URL is missing; refusing to initiate payment.');
+        return Response.json({
+          error: 'Payment service is not fully configured. Please contact the institution; no payment was initiated.',
+          code: 'MPESA_CALLBACK_URL_NOT_CONFIGURED',
+        }, { status: 503 });
+      }
+
+      let callbackEndpoint;
+      try {
+        callbackEndpoint = new URL(callbackUrl);
+      } catch {
+        return Response.json({
+          error: 'Payment service callback URL is invalid. Please contact the institution; no payment was initiated.',
+          code: 'MPESA_CALLBACK_URL_INVALID',
+        }, { status: 503 });
+      }
+
+      const callbackPath = callbackEndpoint.pathname.endsWith('/') ? callbackEndpoint.pathname.slice(0, -1) : callbackEndpoint.pathname;
+      if (
+        callbackEndpoint.protocol !== 'https:' ||
+        !callbackEndpoint.hostname ||
+        callbackEndpoint.hostname === 'yourdomain.com' ||
+        callbackEndpoint.hostname === 'localhost' ||
+        callbackEndpoint.username ||
+        callbackEndpoint.password ||
+        callbackPath !== '/api/mpesa-callback'
+      ) {
+        console.error('[STK Push] MPESA_CALLBACK_URL failed validation:', {
+          protocol: callbackEndpoint.protocol,
+          hostname: callbackEndpoint.hostname,
+          pathname: callbackEndpoint.pathname,
+        });
+        return Response.json({
+          error: 'Payment service callback URL is not a valid public HTTPS KVTC callback endpoint. Please contact the institution; no payment was initiated.',
+          code: 'MPESA_CALLBACK_URL_INVALID',
+        }, { status: 503 });
+      }
+
+      console.info('[STK Push] Callback endpoint configured:', {
+        origin: callbackEndpoint.origin,
+        pathname: callbackPath,
+      });
     }
 
     if (consumerKey && consumerSecret && shortcode && passkey) {
