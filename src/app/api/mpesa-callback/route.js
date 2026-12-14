@@ -25,9 +25,30 @@ function parseTransactionDate(value) {
   return new Date(Date.UTC(year, month, day, hour - 3, minute, second)).toISOString();
 }
 
+export async function GET() {
+  return Response.json({
+    ok: true,
+    service: 'kvtc-mpesa-callback',
+    accepts: 'POST',
+  });
+}
+
 export async function POST(req) {
   try {
+    const requestUrl = new URL(req.url);
+    console.info('[M-PESA Callback] Request received:', {
+      method: 'POST',
+      pathname: requestUrl.pathname,
+      hasToken: requestUrl.searchParams.has('token'),
+      contentType: req.headers.get('content-type') || '',
+      receivedAt: new Date().toISOString(),
+    });
+
     if (!validCallbackToken(req)) {
+      console.warn('[M-PESA Callback] Rejected callback: invalid or missing token.', {
+        passkeyConfigured: Boolean(process.env.MPESA_PASSKEY),
+        tokenProvided: requestUrl.searchParams.has('token'),
+      });
       return Response.json({ message: 'Unauthorized callback' }, { status: 401 });
     }
     const body = await req.json();
@@ -82,6 +103,14 @@ export async function POST(req) {
         resultCode: ResultCode,
       });
     }
+
+    console.info('[M-PESA Callback] Processed:', {
+      resultCode: String(ResultCode),
+      paymentConfirmed: String(ResultCode) === '0',
+      receiptPresent: Boolean(metadata.MpesaReceiptNumber),
+      amountReceived: Number.isFinite(Number(metadata.Amount)) ? Number(metadata.Amount) : null,
+      processedAt: new Date().toISOString(),
+    });
 
     return Response.json({ message: "OK" });
   } catch (err) {
