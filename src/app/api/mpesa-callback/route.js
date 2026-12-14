@@ -1,7 +1,7 @@
 export const runtime = 'nodejs';
 
 import crypto from 'node:crypto';
-import { getTransactionStatus, setTransactionStatus } from '@/lib/mpesaStore';
+import { setTransactionStatus } from '@/lib/mpesaStore';
 
 function validCallbackToken(req) {
   const passkey = process.env.MPESA_PASSKEY;
@@ -44,9 +44,9 @@ export async function POST(req) {
       ResultDesc,
       CallbackMetadata,
     } = Body.stkCallback;
-    const initiated = getTransactionStatus(CheckoutRequestID);
-    if (initiated.status === 'unknown') {
-      return Response.json({ message: 'Unknown transaction' }, { status: 202 });
+
+    if (!CheckoutRequestID) {
+      return Response.json({ message: 'Missing CheckoutRequestID' }, { status: 400 });
     }
 
     const metadata = Object.fromEntries(
@@ -55,17 +55,28 @@ export async function POST(req) {
         .map((item) => [item.Name, item.Value])
     );
 
-    if (ResultCode === 0) {
-      setTransactionStatus(CheckoutRequestID, "success", "Payment completed successfully", {
-        checkoutRequestId: CheckoutRequestID,
-        merchantRequestId: MerchantRequestID,
-        paymentReference: metadata.MpesaReceiptNumber || CheckoutRequestID,
-        paymentDate: parseTransactionDate(metadata.TransactionDate),
-        paymentPhone: metadata.PhoneNumber ? String(metadata.PhoneNumber) : '',
-        amount: metadata.Amount,
-      });
+    if (String(ResultCode) === '0') {
+      const receipt = String(metadata.MpesaReceiptNumber || '').trim().toUpperCase();
+      const amount = Number(metadata.Amount);
+      const hasValidReceipt = /^[A-Z0-9]{8,16}$/.test(receipt);
+      const hasValidAmount = Number.isFinite(amount) && amount === 500;
+      await setTransactionStatus(
+        CheckoutRequestID,
+        hasValidReceipt && hasValidAmount ? 'success' : 'confirming_receipt',
+        hasValidReceipt && hasValidAmount
+          ? 'Payment completed successfully'
+          : 'Payment received. KVTC is verifying the receipt and the KSh 500 admission fee.',
+        {
+          checkoutRequestId: CheckoutRequestID,
+          merchantRequestId: MerchantRequestID,
+          paymentReference: hasValidReceipt ? receipt : '',
+          paymentDate: parseTransactionDate(metadata.TransactionDate),
+          paymentPhone: metadata.PhoneNumber ? String(metadata.PhoneNumber) : '',
+          amount: hasValidAmount ? amount : null,
+        }
+      );
     } else {
-      setTransactionStatus(CheckoutRequestID, "failed", ResultDesc || "Payment failed", {
+      await setTransactionStatus(CheckoutRequestID, "failed", ResultDesc || "Payment failed", {
         checkoutRequestId: CheckoutRequestID,
         merchantRequestId: MerchantRequestID,
         resultCode: ResultCode,
@@ -75,6 +86,6 @@ export async function POST(req) {
     return Response.json({ message: "OK" });
   } catch (err) {
     console.error("[M-PESA Callback] Error:", err);
-    return Response.json({ message: "OK" }); // Always return OK to Safaricom
+    return Response.json({ message: "Callback processing failed" }, { status: 500 });
   }
 }

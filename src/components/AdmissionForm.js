@@ -183,7 +183,7 @@ function SignatureModal({ onSave, onClose }) {
 }
 
 // ── Payment Modal ───────────────────────────────────────────────
-function PaymentModal({ name, phone: initialPhone, amount, application, onClose, onSuccess }) {
+function PaymentModal({ name, phone: initialPhone, amount, application, onClose, onSuccess, onPending }) {
   const { showToast } = useToast();
   const [phone, setPhone] = useState(initialPhone);
   const [email, setEmail] = useState("");
@@ -194,6 +194,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
   const [mounted, setMounted] = useState(false);
   const pollRef = useRef(null);
   const idempotencyKeyRef = useRef(null);
+  const pendingCheckoutRef = useRef(null);
 
   useEffect(() => {
     setMounted(true);
@@ -204,6 +205,14 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
       if (pollRef.current) clearTimeout(pollRef.current);
     };
   }, []);
+
+  const notifyPaymentPending = () => {
+    clearTimeout(pollRef.current);
+    pollRef.current = null;
+    if (pendingCheckoutRef.current) onPending?.(email, pendingCheckoutRef.current);
+    setStep("receipt_pending");
+    setLoading(false);
+  };
 
   // Simple phone validation for M-PESA (07XX, 01XX, or 2547XX, 2541XX)
   const isValidPhone = (p) => /^(\+?254|0)[17]\d{8}$/.test(p.replace(/\s/g, ""));
@@ -254,23 +263,17 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
         throw new Error(data.error || "Payment request failed. Please try again.");
       }
       
-      // Mock mode (no M-PESA credentials) — simulate success after delay
+      // Mock mode is only a local UI test. It must never create a paid application.
       if (data.mock) {
-        setTimeout(() => {
-          setStep("success");
-          setTimeout(() => onSuccess(email, {
-            paymentReference: data.CheckoutRequestID,
-            paymentDate: new Date().toISOString(),
-            paymentPhone: phone,
-            amount: numericAmount,
-            checkoutRequestId: data.CheckoutRequestID,
-          }), 2000);
-        }, 3000);
+        setStep("input");
+        setLoading(false);
+        showToast("M-PESA is not configured. No payment was made and no application was submitted.", "warning");
         return;
       }
       
       // Real mode — poll for callback confirmation
       const checkoutId = data.CheckoutRequestID;
+      pendingCheckoutRef.current = { checkoutRequestId: checkoutId, amount: numericAmount, paymentPhone: phone };
       const maxAttempts = 20;
       let attempts = 0;
 
@@ -311,15 +314,9 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
           if (statusData.status === "confirming_receipt") {
             setLoadingMsg("Payment confirmed! Waiting for M-PESA receipt...");
             // Keep polling – receipt usually arrives within the next poll
-            if (attempts >= maxAttempts / 2) {
-              // If we've waited half the max time and still no webhook, proceed anyway. Daraja confirmed it.
-              clearTimeout(pollRef.current);
-              pollRef.current = null;
-              setStep("success");
-              setTimeout(() => onSuccess(email, {
-                ...statusData,
-                paymentReference: statusData.paymentReference || 'AWAITING_RECEIPT'
-              }), 2000);
+            if (attempts >= maxAttempts) {
+              // Do not return to the payment form: the customer may already have paid.
+              notifyPaymentPending();
               return;
             }
             pollRef.current = setTimeout(pollStatus, 8000);
@@ -355,10 +352,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
 
           // ── Service / configuration errors ──────────────────
           if (statusData.status === "configuration_error" || statusData.status === "service_error") {
-            stopPolling(
-              statusData.message || "M-PESA verification is temporarily unavailable. Please try again later.",
-              "error"
-            );
+            notifyPaymentPending();
             return;
           }
 
@@ -368,18 +362,12 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
           }
 
           if (attempts >= maxAttempts) {
-            stopPolling(
-              "Payment confirmation is taking longer than expected. If you paid, contact the institution with the M-PESA message.",
-              "info"
-            );
+            notifyPaymentPending();
             return;
           }
         } catch {
           if (attempts >= maxAttempts) {
-            stopPolling(
-              "Payment confirmation timed out. If you paid, please contact the institution.",
-              "error"
-            );
+            notifyPaymentPending();
             return;
           }
         }
@@ -475,20 +463,28 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
               <button
                 type="button"
                 onClick={() => {
-                  clearTimeout(pollRef.current);
-                  pollRef.current = null;
-                  setStep("input");
-                  setLoading(false);
-                  setLoadingMsg("Awaiting M-PESA PIN...");
+                  notifyPaymentPending();
                 }}
                 style={{ marginTop: "20px", padding: "10px 22px", background: "#fff", border: "1.5px solid #ddd", borderRadius: "8px", color: "#666", fontWeight: 600, fontFamily: "var(--sans)", cursor: "pointer", fontSize: "13px" }}
               >
-                Cancel
+                Stop checking
               </button>
               <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
           )}
 
+
+          {step === "receipt_pending" && (
+            <div style={{ textAlign: "center", padding: "20px 0" }}>
+              <h4 style={{ fontFamily: "var(--sans)", fontSize: "1.1rem", color: "#1a1a1a", marginBottom: "10px" }}>Payment confirmation is still pending</h4>
+              <p style={{ fontFamily: "var(--sans)", fontSize: "14px", color: "#666", lineHeight: 1.6 }}>
+                Your payment may have gone through, but KVTC has not yet received the M-PESA receipt confirmation. Do not pay again. Keep your M-PESA confirmation message and contact the admissions office so they can verify it.
+              </p>
+              <button type="button" onClick={onClose} style={{ marginTop: "18px", padding: "12px 22px", background: "#0F6E56", border: "none", borderRadius: "8px", color: "#fff", fontWeight: 700, fontFamily: "var(--sans)", cursor: "pointer" }}>
+                Close
+              </button>
+            </div>
+          )}
 
           {step === "success" && (
             <div style={{ textAlign: "center", padding: "20px 0", animation: "fadeIn 0.4s ease" }}>
@@ -631,6 +627,7 @@ export default function AdmissionForm({
   const [reviewCourse, setReviewCourse] = useState(null);
   const [confirmedCourse, setConfirmedCourse] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [pendingPaidSubmission, setPendingPaidSubmission] = useState(null);
   const [form, setForm] = useState(() => {
     // If a specific course is being pre-selected (user clicked Apply on a course),
     // ignore any stale localStorage to ensure the correct course is shown.
@@ -786,6 +783,10 @@ export default function AdmissionForm({
   };
 
   const handleNext = () => {
+    if (pendingPaidSubmission) {
+      showToast('A payment has already been confirmed. Retry the application submission below; do not pay again.', 'warning');
+      return;
+    }
     if (!validateForm()) return;
     if (confirmedCourse !== form.course) {
       const selected = courseList.find(course => course.name === form.course);
@@ -820,6 +821,7 @@ export default function AdmissionForm({
   };
 
   const handlePaymentSuccess = async (userEmail, payment = {}) => {
+    setPendingPaidSubmission({ userEmail, payment });
     setPaymentModal(false);
     setSubmitting(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -890,6 +892,7 @@ export default function AdmissionForm({
       
       try { localStorage.removeItem('kvtc_admission_form'); } catch(e) {}
       
+      setPendingPaidSubmission(null);
       if (onApplicationSuccess) onApplicationSuccess(form.name, userEmail);
       
     } catch (err) {
@@ -905,6 +908,13 @@ export default function AdmissionForm({
 
   return (
     <div style={{fontFamily:"'Times New Roman',serif", background:"#d0cec8", padding:"16px 8px", display:"flex", flexDirection:"column", alignItems:"center", borderRadius: "12px" }}>
+      {pendingPaidSubmission && (
+        <div role="alert" style={{ width:"100%", maxWidth:760, boxSizing:"border-box", marginBottom:16, padding:"16px 18px", background:"#fff8e7", border:"1px solid #e8c979", borderRadius:12, color:"#59420c", fontFamily:"var(--sans)" }}>
+          <strong style={{ display:"block", marginBottom:6 }}>Your payment has been confirmed. Do not pay again.</strong>
+          <p style={{ margin:"0 0 12px", fontSize:13, lineHeight:1.5 }}>{pendingPaidSubmission.receiptPending ? "The M-PESA receipt has not reached KVTC yet. Do not pay again. Keep your M-PESA confirmation message and contact the admissions office for verification." : "The application submission did not finish. Your payment details are retained on this page so you can retry submitting the same application without making another payment."}</p>
+          {!pendingPaidSubmission.receiptPending && <button type="button" onClick={() => handlePaymentSuccess(pendingPaidSubmission.userEmail, pendingPaidSubmission.payment)} style={{ padding:"10px 16px", border:0, borderRadius:8, background:"#0F6E56", color:"#fff", fontWeight:700, cursor:"pointer" }}>Retry application submission</button>}
+        </div>
+      )}
       <style>{`
         input,select{font-size:16px!important;} /* prevents iOS zoom/scroll-jump */
         input:focus,select:focus{outline:none!important;box-shadow:none!important;}
@@ -970,6 +980,7 @@ export default function AdmissionForm({
           application={{ name: form.name, idNo: form.idNo, course: form.course }}
           onClose={()=>setPaymentModal(false)}
           onSuccess={handlePaymentSuccess}
+          onPending={(userEmail, payment) => setPendingPaidSubmission({ userEmail, payment, receiptPending: true })}
         />
       )}
       

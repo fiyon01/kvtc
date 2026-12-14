@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
-import fs from 'fs';
-import path from 'path';
-import { getTransactionStatus } from '@/lib/mpesaStore';
+import { getMpesaSupabase, getTransactionStatus, isMpesaStoreConfigured } from '@/lib/mpesaStore';
 import { rateLimit, requestIp } from '@/lib/rateLimit';
 
 export async function POST(req) {
@@ -27,7 +25,7 @@ export async function POST(req) {
     const homeAddress = formData.get('homeAddress') || 'N/A';
     const kinName = formData.get('kinName') || 'N/A';
     const kinTel = formData.get('kinTel') || 'N/A';
-    const admissionAmount = formData.get('admissionAmount') || '500';
+    const admissionAmount = '500';
     const rawPaymentReference = String(formData.get('paymentReference') || '').trim();
     const paymentReference = /^[A-Z0-9]{8,16}$/i.test(rawPaymentReference)
       ? rawPaymentReference.toUpperCase()
@@ -38,8 +36,8 @@ export async function POST(req) {
         message: 'A valid M-PESA receipt number is required before an application can be submitted.',
       }, { status: 400 });
     }
-    const paymentDate = formData.get('paymentDate') || new Date().toISOString();
-    const paymentPhone = formData.get('paymentPhone') || phone;
+    let paymentDate = new Date().toISOString();
+    let paymentPhone = phone;
     const checkoutRequestId = String(formData.get('checkoutRequestId') || '').trim();
     const formPdfFile = formData.get('formPdf');
     const letterPdfFile = formData.get('letterPdf');
@@ -52,46 +50,89 @@ export async function POST(req) {
         message: 'Submitted PDF exceeds the 10 MB file limit.',
       }, { status: 413 });
     }
-    const transaction = getTransactionStatus(checkoutRequestId);
-    const configuredForMpesa = Boolean(
-      process.env.MPESA_CONSUMER_KEY
-      && process.env.MPESA_CONSUMER_SECRET
-      && process.env.MPESA_SHORTCODE
-      && process.env.MPESA_PASSKEY
-    );
-    const verifiedPayment = transaction.status === 'success'
-      && transaction.paymentReference === paymentReference
-      && Number(transaction.amount) === Number(admissionAmount);
-    if (configuredForMpesa && !verifiedPayment) {
+    if (!checkoutRequestId || !paymentReference) {
       return NextResponse.json({
         success: false,
-        message: 'Payment could not be verified against the completed M-PESA transaction.',
+        message: 'A confirmed M-PESA receipt is required. If you have already paid, do not pay again; contact KVTC for assistance.',
+      }, { status: 400 });
+    }
+    if (Number(admissionAmount) !== 500) {
+      return NextResponse.json({ success: false, message: 'The KVTC admission application fee is KSh 500.' }, { status: 400 });
+    }
+    if (!isMpesaStoreConfigured()) {
+      return NextResponse.json({
+        success: false,
+        message: 'Admissions payment storage is not configured. Please contact the institution.',
+      }, { status: 503 });
+    }
+
+    const supabase = getMpesaSupabase();
+    let transaction;
+    try {
+      transaction = await getTransactionStatus(checkoutRequestId);
+    } catch (error) {
+      console.error('[Admissions] Payment lookup failed:', error.message);
+      return NextResponse.json({ success: false, message: 'Payment verification is temporarily unavailable. Please do not pay again; contact KVTC.' }, { status: 503 });
+    }
+
+    const verifiedPayment = transaction.status === 'success'
+      && transaction.checkoutRequestId === checkoutRequestId
+      && transaction.paymentReference === paymentReference
+      && Number(transaction.amount) === 500;
+    if (!verifiedPayment) {
+      return NextResponse.json({
+        success: false,
+        message: 'Payment is not yet fully verified. Wait for the M-PESA receipt confirmation; do not make another payment.',
       }, { status: 403 });
     }
 
-    // Check if email credentials are provided
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-      console.warn('EMAIL_USER or EMAIL_PASS not set — simulating email send for development.');
-      // Still save to DB even in dev mode
-      try {
-        const dbPath = path.join(process.cwd(), 'src', 'data', 'db.json');
-        const dbData = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
-        if (!dbData.applications) dbData.applications = [];
-        dbData.applications.unshift({
-          id: 'app-' + Date.now(),
-          name, email, phone, course, idNo,
-          amount: admissionAmount,
-          paymentReference,
-          paymentDate,
-          paymentPhone,
-          date: new Date().toISOString(),
-          status: 'Paid via M-PESA'
-        });
-        fs.writeFileSync(dbPath, JSON.stringify(dbData, null, 2));
-      } catch (e) {
-        console.error('Error saving application to DB:', e);
+    paymentDate = transaction.paymentDate || new Date().toISOString();
+    paymentPhone = transaction.paymentPhone || phone;
+
+    const { data: savedApplication, error: saveError } = await supabase
+      .from('admission_applications')
+      .insert({
+        checkout_request_id: checkoutRequestId,
+        payment_reference: paymentReference,
+        applicant_name: String(name).trim(),
+        email: String(email).trim(),
+        phone: String(phone).trim(),
+        course: String(course).trim(),
+        id_number: String(idNo).trim(),
+        home_address: String(homeAddress).trim(),
+        next_of_kin_name: String(kinName).trim(),
+        next_of_kin_phone: String(kinTel).trim(),
+        admission_amount: 500,
+        payment_date: paymentDate,
+        payment_phone: paymentPhone,
+        status: 'submitted',
+        email_status: 'pending',
+      })
+      .select('id')
+      .single();
+
+    if (saveError) {
+      if (saveError.code === '23505') {
+        const { data: existing } = await supabase
+          .from('admission_applications')
+          .select('id, checkout_request_id, payment_reference')
+          .eq('checkout_request_id', checkoutRequestId)
+          .maybeSingle();
+        if (existing && existing.payment_reference === paymentReference) {
+          return NextResponse.json({ success: true, alreadySubmitted: true, message: 'Your application has already been received.' });
+        }
+        return NextResponse.json({ success: false, message: 'This M-PESA receipt has already been used. Contact KVTC if you believe this is an error.' }, { status: 409 });
       }
-      return NextResponse.json({ success: true, message: 'Simulated email send (no credentials)' });
+      console.error('[Admissions] Application persistence failed:', saveError.message);
+      return NextResponse.json({ success: false, message: 'We could not securely save your application. Please contact KVTC; do not pay again.' }, { status: 503 });
+    }
+
+    // The application is durably recorded before any email delivery is attempted.
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      await supabase.from('admission_applications')
+        .update({ email_status: 'not_configured' })
+        .eq('id', savedApplication.id);
+      return NextResponse.json({ success: true, message: 'Application received and securely recorded. Email delivery is not configured.' });
     }
 
     // Create Nodemailer transporter
@@ -482,31 +523,27 @@ export async function POST(req) {
       ] : [],
     };
 
-    // Send both emails
-    await transporter.sendMail(applicantMailOptions);
-    await transporter.sendMail(adminMailOptions);
-
-    // Save to db.json
+    // Email delivery is secondary to the durable application record.
     try {
-      const dbPath = path.join(process.cwd(), 'src', 'data', 'db.json');
-      const dbData = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
-      if (!dbData.applications) dbData.applications = [];
-      dbData.applications.unshift({
-        id: 'app-' + Date.now(),
-        name, email, phone, course, idNo,
-        amount: admissionAmount,
-        paymentReference,
-        paymentDate,
-        paymentPhone,
-        date: new Date().toISOString(),
-        status: 'Paid via M-PESA'
+      await transporter.sendMail(applicantMailOptions);
+      await transporter.sendMail(adminMailOptions);
+      const { error: emailUpdateError } = await supabase
+        .from('admission_applications')
+        .update({ email_status: 'sent' })
+        .eq('id', savedApplication.id);
+      if (emailUpdateError) console.error('[Admissions] Could not update email status:', emailUpdateError.message);
+      return NextResponse.json({ success: true, message: 'Application submitted and confirmation emails sent.' });
+    } catch (emailError) {
+      console.error('[Admissions] Email delivery failed after application was saved:', emailError.message);
+      await supabase.from('admission_applications')
+        .update({ email_status: 'failed' })
+        .eq('id', savedApplication.id);
+      return NextResponse.json({
+        success: true,
+        message: 'Your application has been received. Email delivery is delayed; KVTC has your application record.',
+        emailPending: true,
       });
-      fs.writeFileSync(dbPath, JSON.stringify(dbData, null, 2));
-    } catch (e) {
-      console.error('Error saving application to DB:', e);
     }
-
-    return NextResponse.json({ success: true, message: 'Application submitted and email sent.' });
 
   } catch (error) {
     console.error('Error in submit-application:', error);
