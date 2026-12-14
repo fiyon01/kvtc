@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 
 import crypto from 'node:crypto';
 import { getTransactionStatus, setTransactionStatus } from '@/lib/mpesaStore';
+import { callbackAmountMatches } from '@/lib/mpesaCallbackValidation.mjs';
 
 function validCallbackToken(req) {
   const passkey = process.env.MPESA_PASSKEY;
@@ -87,13 +88,11 @@ export async function POST(req) {
       // STK initiation independently enforces the official KSh 500 admission fee.
       // If the callback races ahead of STK persistence, production still requires 500;
       // sandbox/testing accepts the positive amount returned by Safaricom.
-      const hasMatchingAmount = hasPositiveAmount && (
-        Number.isFinite(expectedAmount) && expectedAmount > 0
-          ? amount === expectedAmount
-          : process.env.MPESA_ENV === 'production'
-            ? amount === 500
-            : true
-      );
+      const hasMatchingAmount = callbackAmountMatches({
+        callbackAmount: amount,
+        expectedAmount,
+        environment: process.env.MPESA_ENV,
+      });
       const paymentStatus = hasValidReceipt && hasMatchingAmount
         ? 'success'
         : hasValidReceipt && hasPositiveAmount
