@@ -254,18 +254,11 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
         throw new Error(data.error || "Payment request failed. Please try again.");
       }
       
-      // Mock mode (no M-PESA credentials) — simulate success after delay
+      // Mock mode is only a local UI test. It must never create a paid application.
       if (data.mock) {
-        setTimeout(() => {
-          setStep("success");
-          setTimeout(() => onSuccess(email, {
-            paymentReference: data.CheckoutRequestID,
-            paymentDate: new Date().toISOString(),
-            paymentPhone: phone,
-            amount: numericAmount,
-            checkoutRequestId: data.CheckoutRequestID,
-          }), 2000);
-        }, 3000);
+        setStep("input");
+        setLoading(false);
+        showToast("M-PESA is not configured. No payment was made and no application was submitted.", "warning");
         return;
       }
       
@@ -312,14 +305,12 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
             setLoadingMsg("Payment confirmed! Waiting for M-PESA receipt...");
             // Keep polling – receipt usually arrives within the next poll
             if (attempts >= maxAttempts / 2) {
-              // If we've waited half the max time and still no webhook, proceed anyway. Daraja confirmed it.
-              clearTimeout(pollRef.current);
-              pollRef.current = null;
-              setStep("success");
-              setTimeout(() => onSuccess(email, {
-                ...statusData,
-                paymentReference: statusData.paymentReference || 'AWAITING_RECEIPT'
-              }), 2000);
+              // A Daraja query confirms the payment outcome, but does not provide the M-PESA receipt.
+              // Never submit the application until the signed callback supplies a real receipt.
+              stopPolling(
+                "Your payment appears to have succeeded, but the M-PESA receipt is still being retrieved. Do not pay again. Please retry checking shortly or contact KVTC with your M-PESA confirmation message.",
+                "info"
+              );
               return;
             }
             pollRef.current = setTimeout(pollStatus, 8000);
