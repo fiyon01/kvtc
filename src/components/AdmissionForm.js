@@ -304,13 +304,12 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
           if (statusData.status === "confirming_receipt") {
             setLoadingMsg("Payment confirmed! Waiting for M-PESA receipt...");
             // Keep polling – receipt usually arrives within the next poll
-            if (attempts >= maxAttempts / 2) {
-              // A Daraja query confirms the payment outcome, but does not provide the M-PESA receipt.
-              // Never submit the application until the signed callback supplies a real receipt.
-              stopPolling(
-                "Your payment appears to have succeeded, but the M-PESA receipt is still being retrieved. Do not pay again. Please retry checking shortly or contact KVTC with your M-PESA confirmation message.",
-                "info"
-              );
+            if (attempts >= maxAttempts) {
+              // Do not return to the payment form: the customer may already have paid.
+              clearTimeout(pollRef.current);
+              pollRef.current = null;
+              setStep("receipt_pending");
+              setLoading(false);
               return;
             }
             pollRef.current = setTimeout(pollStatus, 8000);
@@ -346,10 +345,10 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
 
           // ── Service / configuration errors ──────────────────
           if (statusData.status === "configuration_error" || statusData.status === "service_error") {
-            stopPolling(
-              statusData.message || "M-PESA verification is temporarily unavailable. Please try again later.",
-              "error"
-            );
+            clearTimeout(pollRef.current);
+            pollRef.current = null;
+            setStep("receipt_pending");
+            setLoading(false);
             return;
           }
 
@@ -359,18 +358,18 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
           }
 
           if (attempts >= maxAttempts) {
-            stopPolling(
-              "Payment confirmation is taking longer than expected. If you paid, contact the institution with the M-PESA message.",
-              "info"
-            );
+            clearTimeout(pollRef.current);
+            pollRef.current = null;
+            setStep("receipt_pending");
+            setLoading(false);
             return;
           }
         } catch {
           if (attempts >= maxAttempts) {
-            stopPolling(
-              "Payment confirmation timed out. If you paid, please contact the institution.",
-              "error"
-            );
+            clearTimeout(pollRef.current);
+            pollRef.current = null;
+            setStep("receipt_pending");
+            setLoading(false);
             return;
           }
         }
@@ -468,18 +467,29 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
                 onClick={() => {
                   clearTimeout(pollRef.current);
                   pollRef.current = null;
-                  setStep("input");
+                  setStep("receipt_pending");
                   setLoading(false);
-                  setLoadingMsg("Awaiting M-PESA PIN...");
                 }}
                 style={{ marginTop: "20px", padding: "10px 22px", background: "#fff", border: "1.5px solid #ddd", borderRadius: "8px", color: "#666", fontWeight: 600, fontFamily: "var(--sans)", cursor: "pointer", fontSize: "13px" }}
               >
-                Cancel
+                Stop checking
               </button>
               <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
           )}
 
+
+          {step === "receipt_pending" && (
+            <div style={{ textAlign: "center", padding: "20px 0" }}>
+              <h4 style={{ fontFamily: "var(--sans)", fontSize: "1.1rem", color: "#1a1a1a", marginBottom: "10px" }}>Payment confirmation is still pending</h4>
+              <p style={{ fontFamily: "var(--sans)", fontSize: "14px", color: "#666", lineHeight: 1.6 }}>
+                Your payment may have gone through, but KVTC has not yet received the M-PESA receipt confirmation. Do not pay again. Keep your M-PESA confirmation message and contact the admissions office so they can verify it.
+              </p>
+              <button type="button" onClick={onClose} style={{ marginTop: "18px", padding: "12px 22px", background: "#0F6E56", border: "none", borderRadius: "8px", color: "#fff", fontWeight: 700, fontFamily: "var(--sans)", cursor: "pointer" }}>
+                Close
+              </button>
+            </div>
+          )}
 
           {step === "success" && (
             <div style={{ textAlign: "center", padding: "20px 0", animation: "fadeIn 0.4s ease" }}>
