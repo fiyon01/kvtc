@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Settings, Wallet, Building, LayoutGrid, GraduationCap, Calendar, FileText, Image as ImageIcon, HelpCircle, Phone, Mail, FileCheck, BarChart3, Lock, BrainCircuit, RefreshCw, Users, CreditCard, Clock, AlertCircle, ArrowUpRight, Search } from 'lucide-react';
 import AriaInsightsPanel from '@/components/admin/AriaInsightsPanel';
+import ApplicationDocumentsPanel from '@/components/admin/ApplicationDocumentsPanel';
 
 const COURSES_PER_PAGE = 6;
 
@@ -226,11 +227,12 @@ export default function AdminDashboard() {
     { id: 'contact', label: 'Contact Info', icon: <Phone size={16} /> },
     { id: 'letter', label: 'Admission Letter', icon: <Mail size={16} /> },
     { id: 'applications', label: 'Applications & Payments', icon: <FileCheck size={16} /> },
+    { id: 'applicationFiles', label: 'Application Documents', icon: <FileText size={16} /> },
     { id: 'aria', label: 'ARIA Knowledge', icon: <BrainCircuit size={16} /> },
     { id: 'security', label: 'Security', icon: <Lock size={16} /> },
   ];
   const navGroups = [
-    { title: 'Workspace', ids: ['analytics', 'applications'] },
+    { title: 'Workspace', ids: ['analytics', 'applications', 'applicationFiles'] },
     { title: 'Academic Management', ids: ['courses', 'departments', 'fees', 'letter', 'events'] },
     { title: 'Website & Content', ids: ['general', 'about', 'blog', 'faqs', 'gallery', 'contact'] },
     { title: 'System', ids: ['aria', 'security'] },
@@ -239,7 +241,7 @@ export default function AdminDashboard() {
   const mobilePrimary = tabs.filter(tab => mobilePrimaryTabs.includes(tab.id));
   const mobileMoreGroups = [
     { title: 'Institution', ids: ['general', 'about', 'contact', 'departments'] },
-    { title: 'Admissions', ids: ['fees', 'letter', 'events'] },
+    { title: 'Admissions', ids: ['fees', 'letter', 'events', 'applicationFiles'] },
     { title: 'Content', ids: ['faqs', 'gallery', 'aria', 'security'] },
   ].map(group => ({ ...group, tabs: group.ids.map(id => tabs.find(tab => tab.id === id)).filter(Boolean) }));
 
@@ -746,6 +748,8 @@ export default function AdminDashboard() {
               </div>
             </div>
           )}
+
+          {activeTab === 'applicationFiles' && <ApplicationDocumentsPanel />}
 
           {/* ── APPLICATIONS & PAYMENTS ── */}
           {activeTab === 'applications' && (
