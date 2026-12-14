@@ -52,7 +52,8 @@ export async function GET(req, { params }) {
       .createSignedUrl(application.application_pdf_path, 60, mode ? { download: filename } : { download: false });
 
     if (signedError || !data?.signedUrl) throw signedError || new Error('Could not create a secure document link.');
-    return NextResponse.redirect(data.signedUrl, 302, {
+    return NextResponse.redirect(data.signedUrl, {
+      status: 302,
       headers: { 'Cache-Control': 'private, no-store, max-age=0' },
     });
   } catch (error) {
