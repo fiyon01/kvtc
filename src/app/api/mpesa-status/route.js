@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 
 import { getTransactionStatus, setTransactionStatus } from '@/lib/mpesaStore';
+import { rateLimit } from '@/lib/rateLimit';
 import {
   createMpesaPassword,
   darajaRequest,
@@ -34,7 +35,7 @@ export async function GET(req) {
     console.error('[M-PESA Status] Persistent store unavailable:', error.message);
     return Response.json({ status: 'service_error', message: 'Payment verification is temporarily unavailable. Please contact the institution; do not pay again.' }, { status: 503 });
   }
-  if (stored.status === 'failed') {
+  if (stored.status === 'failed' || stored.status === 'review_required') {
     return Response.json(stored);
   }
 
@@ -50,6 +51,16 @@ export async function GET(req) {
     });
   }
 
+  // A receipt means the callback has already arrived. Never spend another
+  // Daraja query (or risk a duplicate charge) while its amount is reconciled.
+  if (stored.paymentReference) {
+    return Response.json({
+      ...stored,
+      status: 'review_required',
+      message: 'M-PESA receipt received. KVTC is reconciling this payment; do not pay again.',
+    });
+  }
+
   const shortcode = process.env.MPESA_SHORTCODE;
   const passkey = process.env.MPESA_PASSKEY;
   if (!shortcode || !passkey || !process.env.MPESA_CONSUMER_KEY || !process.env.MPESA_CONSUMER_SECRET) {
@@ -57,6 +68,18 @@ export async function GET(req) {
       ? { status: 'pending', message: 'Waiting for M-PESA confirmation' }
       : stored
     );
+  }
+
+  // Daraja documents a strict burst ceiling. Keep this process-level guard
+  // as a second line of defence; the browser also backs off between polls.
+  const queryBudget = rateLimit('mpesa-stk-query-global', { limit: 3, windowMs: 10_000 });
+  if (!queryBudget.allowed) {
+    return Response.json({
+      ...stored,
+      status: 'pending',
+      message: 'Safaricom is processing verification requests. We will retry shortly.',
+      retryAfterSeconds: Math.max(20, queryBudget.retryAfter || 20),
+    });
   }
 
   try {
@@ -78,11 +101,21 @@ export async function GET(req) {
     const data = await readDarajaResponse(response);
 
     if (!response.ok && !isPendingResponse(data)) {
-      console.warn('[M-PESA Status] Daraja query failed, falling back to pending:', data);
+      const faultText = String(data?.fault?.faultstring || data?.errorMessage || '');
+      const spikeArrest = /spike arrest|ratelimit|rate limit/i.test(faultText)
+        || data?.fault?.detail?.errorcode === 'policies.ratelimit.SpikeArrestViolation';
+      console.warn('[M-PESA Status] Daraja query failed; preserving pending state:', {
+        httpStatus: response.status,
+        fault: data?.fault?.detail?.errorcode || null,
+        spikeArrest,
+      });
       return Response.json({
         ...stored,
         status: 'pending',
-        message: 'Waiting for M-PESA confirmation',
+        message: spikeArrest
+          ? 'Safaricom is rate-limiting verification requests. We will retry more slowly.'
+          : 'Waiting for M-PESA confirmation. Do not make another payment.',
+        retryAfterSeconds: spikeArrest ? 30 : 20,
       });
     }
 
@@ -91,6 +124,7 @@ export async function GET(req) {
         ...stored,
         status: 'pending',
         message: 'Waiting for the customer to complete the M-PESA prompt',
+        retryAfterSeconds: 20,
       });
     }
 
@@ -133,6 +167,7 @@ export async function GET(req) {
       ...stored,
       status: 'pending',
       message: 'Waiting for M-PESA confirmation',
+      retryAfterSeconds: 20,
     });
   } catch (error) {
     console.error('[M-PESA Status] Query error:', error);
