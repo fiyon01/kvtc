@@ -45,6 +45,10 @@ export async function POST(req) {
       CallbackMetadata,
     } = Body.stkCallback;
 
+    if (!CheckoutRequestID) {
+      return Response.json({ message: 'Missing CheckoutRequestID' }, { status: 400 });
+    }
+
     const metadata = Object.fromEntries(
       (CallbackMetadata?.Item || [])
         .filter((item) => item?.Name)
@@ -55,13 +59,13 @@ export async function POST(req) {
       const receipt = String(metadata.MpesaReceiptNumber || '').trim().toUpperCase();
       const amount = Number(metadata.Amount);
       const hasValidReceipt = /^[A-Z0-9]{8,16}$/.test(receipt);
-      const hasValidAmount = Number.isFinite(amount) && amount > 0;
+      const hasValidAmount = Number.isFinite(amount) && amount === 500;
       await setTransactionStatus(
         CheckoutRequestID,
         hasValidReceipt && hasValidAmount ? 'success' : 'confirming_receipt',
         hasValidReceipt && hasValidAmount
           ? 'Payment completed successfully'
-          : 'Payment confirmed. Waiting for a valid M-PESA receipt and amount.',
+          : 'Payment received. KVTC is verifying the receipt and the KSh 500 admission fee.',
         {
           checkoutRequestId: CheckoutRequestID,
           merchantRequestId: MerchantRequestID,
