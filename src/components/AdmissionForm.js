@@ -183,7 +183,7 @@ function SignatureModal({ onSave, onClose }) {
 }
 
 // ── Payment Modal ───────────────────────────────────────────────
-function PaymentModal({ name, phone: initialPhone, amount, application, onClose, onSuccess }) {
+function PaymentModal({ name, phone: initialPhone, amount, application, onClose, onSuccess, onPending }) {
   const { showToast } = useToast();
   const [phone, setPhone] = useState(initialPhone);
   const [email, setEmail] = useState("");
@@ -194,6 +194,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
   const [mounted, setMounted] = useState(false);
   const pollRef = useRef(null);
   const idempotencyKeyRef = useRef(null);
+  const pendingCheckoutRef = useRef(null);
 
   useEffect(() => {
     setMounted(true);
@@ -204,6 +205,14 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
       if (pollRef.current) clearTimeout(pollRef.current);
     };
   }, []);
+
+  const notifyPaymentPending = () => {
+    clearTimeout(pollRef.current);
+    pollRef.current = null;
+    if (pendingCheckoutRef.current) onPending?.(email, pendingCheckoutRef.current);
+    setStep("receipt_pending");
+    setLoading(false);
+  };
 
   // Simple phone validation for M-PESA (07XX, 01XX, or 2547XX, 2541XX)
   const isValidPhone = (p) => /^(\+?254|0)[17]\d{8}$/.test(p.replace(/\s/g, ""));
@@ -264,6 +273,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
       
       // Real mode — poll for callback confirmation
       const checkoutId = data.CheckoutRequestID;
+      pendingCheckoutRef.current = { checkoutRequestId: checkoutId, amount: numericAmount, paymentPhone: phone };
       const maxAttempts = 20;
       let attempts = 0;
 
@@ -306,10 +316,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
             // Keep polling – receipt usually arrives within the next poll
             if (attempts >= maxAttempts) {
               // Do not return to the payment form: the customer may already have paid.
-              clearTimeout(pollRef.current);
-              pollRef.current = null;
-              setStep("receipt_pending");
-              setLoading(false);
+              notifyPaymentPending();
               return;
             }
             pollRef.current = setTimeout(pollStatus, 8000);
@@ -345,10 +352,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
 
           // ── Service / configuration errors ──────────────────
           if (statusData.status === "configuration_error" || statusData.status === "service_error") {
-            clearTimeout(pollRef.current);
-            pollRef.current = null;
-            setStep("receipt_pending");
-            setLoading(false);
+            notifyPaymentPending();
             return;
           }
 
@@ -358,10 +362,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
           }
 
           if (attempts >= maxAttempts) {
-            clearTimeout(pollRef.current);
-            pollRef.current = null;
-            setStep("receipt_pending");
-            setLoading(false);
+            notifyPaymentPending();
             return;
           }
         } catch {
@@ -465,10 +466,7 @@ function PaymentModal({ name, phone: initialPhone, amount, application, onClose,
               <button
                 type="button"
                 onClick={() => {
-                  clearTimeout(pollRef.current);
-                  pollRef.current = null;
-                  setStep("receipt_pending");
-                  setLoading(false);
+                  notifyPaymentPending();
                 }}
                 style={{ marginTop: "20px", padding: "10px 22px", background: "#fff", border: "1.5px solid #ddd", borderRadius: "8px", color: "#666", fontWeight: 600, fontFamily: "var(--sans)", cursor: "pointer", fontSize: "13px" }}
               >
@@ -916,8 +914,8 @@ export default function AdmissionForm({
       {pendingPaidSubmission && (
         <div role="alert" style={{ width:"100%", maxWidth:760, boxSizing:"border-box", marginBottom:16, padding:"16px 18px", background:"#fff8e7", border:"1px solid #e8c979", borderRadius:12, color:"#59420c", fontFamily:"var(--sans)" }}>
           <strong style={{ display:"block", marginBottom:6 }}>Your payment has been confirmed. Do not pay again.</strong>
-          <p style={{ margin:"0 0 12px", fontSize:13, lineHeight:1.5 }}>The application submission did not finish. Your payment details are retained on this page so you can retry submitting the same application without making another payment.</p>
-          <button type="button" onClick={() => handlePaymentSuccess(pendingPaidSubmission.userEmail, pendingPaidSubmission.payment)} style={{ padding:"10px 16px", border:0, borderRadius:8, background:"#0F6E56", color:"#fff", fontWeight:700, cursor:"pointer" }}>Retry application submission</button>
+          <p style={{ margin:"0 0 12px", fontSize:13, lineHeight:1.5 }}>{pendingPaidSubmission.receiptPending ? "The M-PESA receipt has not reached KVTC yet. Do not pay again. Keep your M-PESA confirmation message and contact the admissions office for verification." : "The application submission did not finish. Your payment details are retained on this page so you can retry submitting the same application without making another payment."}</p>
+          {!pendingPaidSubmission.receiptPending && <button type="button" onClick={() => handlePaymentSuccess(pendingPaidSubmission.userEmail, pendingPaidSubmission.payment)} style={{ padding:"10px 16px", border:0, borderRadius:8, background:"#0F6E56", color:"#fff", fontWeight:700, cursor:"pointer" }}>Retry application submission</button>}
         </div>
       )}
       <style>{`
@@ -985,6 +983,7 @@ export default function AdmissionForm({
           application={{ name: form.name, idNo: form.idNo, course: form.course }}
           onClose={()=>setPaymentModal(false)}
           onSuccess={handlePaymentSuccess}
+          onPending={(userEmail, payment) => setPendingPaidSubmission({ userEmail, payment, receiptPending: true })}
         />
       )}
       
