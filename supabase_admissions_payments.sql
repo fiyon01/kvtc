@@ -18,6 +18,13 @@ CREATE TABLE IF NOT EXISTS public.mpesa_transactions (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Keep the database status constraint aligned with callback reconciliation states.
+ALTER TABLE public.mpesa_transactions
+  DROP CONSTRAINT IF EXISTS mpesa_transactions_status_check;
+ALTER TABLE public.mpesa_transactions
+  ADD CONSTRAINT mpesa_transactions_status_check
+  CHECK (status IN ('pending', 'success', 'confirming_receipt', 'review_required', 'failed'));
+
 CREATE INDEX IF NOT EXISTS mpesa_transactions_status_updated_idx
   ON public.mpesa_transactions (status, updated_at DESC);
 
