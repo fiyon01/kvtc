@@ -1,7 +1,7 @@
 export const runtime = 'nodejs';
 
 import crypto from 'node:crypto';
-import { setTransactionStatus } from '@/lib/mpesaStore';
+import { findTransactionByIdempotencyKey, setTransactionStatus, isMpesaStoreConfigured } from '@/lib/mpesaStore';
 import { rateLimit, requestIp } from '@/lib/rateLimit';
 import {
   createMpesaPassword,
@@ -75,6 +75,25 @@ export async function POST(req) {
     const passkey        = process.env.MPESA_PASSKEY;
     const callbackUrl    = process.env.MPESA_CALLBACK_URL || 'https://yourdomain.com/api/mpesa-callback';
 
+    if (process.env.MPESA_ENV === 'production' && numericAmount !== 500) {
+      return Response.json({ error: 'The KVTC admission application fee is KSh 500.' }, { status: 400 });
+    }
+
+    if (consumerKey && consumerSecret && shortcode && passkey) {
+      if (!isMpesaStoreConfigured()) {
+        return Response.json({ error: 'Persistent payment storage is not configured. Please contact the institution.' }, { status: 503 });
+      }
+      const existingAttempt = await findTransactionByIdempotencyKey(idempotencyKey);
+      if (existingAttempt) {
+        return Response.json({
+          CheckoutRequestID: existingAttempt.checkoutRequestId,
+          MerchantRequestID: existingAttempt.merchantRequestId,
+          duplicate: true,
+          message: 'An STK prompt already exists for this payment attempt.',
+        });
+      }
+    }
+
     // ── MOCK MODE ─────────────────────────────────────────────
     if (!consumerKey || !consumerSecret || !shortcode || !passkey) {
       console.warn('[STK Push] Running in MOCK mode – no credentials set.');
@@ -135,7 +154,7 @@ export async function POST(req) {
       return Response.json({ error: errMsg }, { status: 400 });
     }
 
-    setTransactionStatus(
+    await setTransactionStatus(
       stkData.CheckoutRequestID,
       'pending',
       'STK push sent. Waiting for the customer to enter their M-PESA PIN.',
@@ -145,6 +164,7 @@ export async function POST(req) {
         phone: normalizedPhone,
         amount: numericAmount,
         initiatedAt: new Date().toISOString(),
+        idempotencyKey,
       }
     );
 
