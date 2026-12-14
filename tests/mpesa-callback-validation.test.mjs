@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callbackAmountMatches } from '../src/lib/mpesaCallbackValidation.mjs';
+import { callbackAmountMatches, admissionPaymentAmountIsValid } from '../src/lib/mpesaCallbackValidation.mjs';
 
 test('accepts a KSh 1 sandbox test when the checkout was initiated for KSh 1', () => {
   assert.equal(callbackAmountMatches({
