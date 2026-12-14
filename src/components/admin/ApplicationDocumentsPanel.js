@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, RefreshCw, FileText, Download, Printer, Eye, CalendarDays, GraduationCap, FolderOpen, AlertCircle, X, CheckCircle2 } from 'lucide-react';
 
 const inputStyle = {
@@ -28,7 +28,7 @@ export default function ApplicationDocumentsPanel() {
     return params.toString();
   }, [filters]);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -42,9 +42,9 @@ export default function ApplicationDocumentsPanel() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [query]);
 
-  useEffect(() => { refresh(); }, [query]);
+  useEffect(() => { refresh(); }, [refresh]);
 
   const available = records.filter(row => row.application_pdf_status === 'available' && row.application_pdf_path).length;
   const unavailable = records.length - available;
