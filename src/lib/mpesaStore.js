@@ -85,12 +85,16 @@ export async function setTransactionStatus(checkoutId, status, message, details 
   if (!checkoutId) throw new Error('CheckoutRequestID is required');
 
   const previous = await getTransactionStatus(checkoutId);
+  // Safaricom can call back before the STK route finishes saving its response.
+  // Never let a later "pending" write downgrade a confirmed callback.
+  const priority = { unknown: 0, pending: 1, failed: 2, confirming_receipt: 3, success: 4 };
+  const keepPreviousStatus = (priority[previous.status] ?? 0) > (priority[status] ?? 0);
   const merged = {
     ...previous,
     ...details,
     checkoutRequestId: checkoutId,
-    status,
-    message,
+    status: keepPreviousStatus ? previous.status : status,
+    message: keepPreviousStatus ? previous.message : message,
     updatedAt: new Date().toISOString(),
   };
 
