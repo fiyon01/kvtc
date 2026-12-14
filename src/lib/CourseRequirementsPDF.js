@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFB',
     borderRadius: 4,
     padding: 11,
-    marginBottom: 16,
+    marginBottom: 13,
   },
   identityRow: { flexDirection: 'row', marginBottom: 7 },
   identityLast: { flexDirection: 'row' },
@@ -85,16 +85,17 @@ const styles = StyleSheet.create({
     borderBottomColor: GREEN,
     marginBottom: 7,
   },
-  intro: {
+  sectionIntro: {
     color: '#52616A',
-    fontSize: 9,
-    lineHeight: 1.5,
-    marginBottom: 10,
+    fontSize: 8.7,
+    lineHeight: 1.45,
+    marginBottom: 5,
   },
+  generalSection: { marginBottom: 13 },
   item: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 7,
     borderBottomWidth: 0.6,
     borderBottomColor: '#E5EAED',
@@ -108,7 +109,7 @@ const styles = StyleSheet.create({
     marginRight: 10,
     marginTop: 1,
   },
-  itemText: { flex: 1, fontSize: 9.5, lineHeight: 1.45, color: '#263740' },
+  itemText: { flex: 1, fontSize: 9.2, lineHeight: 1.4, color: '#263740' },
   empty: {
     borderWidth: 1,
     borderColor: '#E7D9B6',
@@ -120,7 +121,7 @@ const styles = StyleSheet.create({
     color: '#715C31',
   },
   reminder: {
-    marginTop: 17,
+    marginTop: 15,
     padding: 11,
     backgroundColor: '#F0F7F3',
     borderLeftWidth: 3,
@@ -154,6 +155,20 @@ export function CourseRequirementsPDF({
     : [];
   const courseName = course?.name || requestedCourse || 'Selected programme';
   const examBody = course?.cert || 'As advised by the department';
+  const isFullProgramme = ['knec', 'nita'].includes(String(course?.type || '').toLowerCase());
+  const isShortCourse = String(course?.type || '').toLowerCase() === 'short';
+  const generalRequirements = isFullProgramme
+    ? [
+      'KCSE certificate (any grade)',
+      'National ID or Birth Certificate',
+      'Two passport-size photographs',
+    ]
+    : isShortCourse
+      ? [
+        'National ID',
+        'Two passport-size photographs',
+      ]
+      : [];
   const issueDate = new Date().toLocaleDateString('en-KE', {
     day: '2-digit',
     month: 'long',
@@ -165,7 +180,7 @@ export function CourseRequirementsPDF({
     <Document
       title={`Course Requirements - ${courseName}`}
       author="Kinoo Vocational Training Centre"
-      subject="Programme-specific student tools, materials and equipment"
+      subject="General admission and programme-specific student requirements"
     >
       <Page size="A4" style={styles.page} wrap>
         <View fixed style={styles.header}>
@@ -176,7 +191,7 @@ export function CourseRequirementsPDF({
         <View style={styles.mast}>
           <Text style={styles.overline}>STUDENT ADMISSIONS • OFFICIAL DOCUMENT</Text>
           <Text style={styles.title}>COURSE REQUIREMENTS</Text>
-          <Text style={styles.subtitle}>Your programme-specific preparation checklist</Text>
+          <Text style={styles.subtitle}>Your admission and programme preparation checklist</Text>
         </View>
 
         <View style={styles.identity}>
@@ -198,14 +213,33 @@ export function CourseRequirementsPDF({
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>TOOLS, MATERIALS &amp; EQUIPMENT CHECKLIST</Text>
-        <Text style={styles.intro}>
-          The following items are listed for your selected course. Please prepare them before
+        <View style={styles.generalSection}>
+          <Text style={styles.sectionTitle}>GENERAL ADMISSION REQUIREMENTS</Text>
+          <Text style={styles.sectionIntro}>
+            Please prepare the following documents for admission. These requirements depend on the
+            type of programme you have selected.
+          </Text>
+          {generalRequirements.length ? generalRequirements.map((item, index) => (
+            <View style={styles.item} key={`general-${index}`} wrap={false}>
+              <View style={styles.check} />
+              <Text style={styles.itemText}>{item}</Text>
+            </View>
+          )) : (
+            <Text style={styles.empty}>
+              The admission document checklist for this programme has not been confirmed.
+              Please contact the Admissions Office before reporting.
+            </Text>
+          )}
+        </View>
+
+        <Text style={styles.sectionTitle}>COURSE-SPECIFIC TOOLS, MATERIALS &amp; EQUIPMENT</Text>
+        <Text style={styles.sectionIntro}>
+          The following items are specific to your selected course. Please prepare them before
           reporting and tick each item once you have obtained it.
         </Text>
 
         {requirements.length ? requirements.map((item, index) => (
-          <View style={styles.item} key={index} wrap={false}>
+          <View style={styles.item} key={`course-${index}`} wrap={false}>
             <View style={styles.check} />
             <Text style={styles.itemText}>{item}</Text>
           </View>
