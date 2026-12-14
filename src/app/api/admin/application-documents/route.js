@@ -42,8 +42,7 @@ export async function GET(req) {
 
     let query = supabase
       .from('admission_applications')
-      .select('id, applicant_name, email, phone, course, payment_reference, created_at, application_pdf_path, application_pdf_name, application_pdf_uploaded_at')
-      .not('application_pdf_path', 'is', null)
+      .select('id, applicant_name, email, phone, course, payment_reference, created_at, application_pdf_path, application_pdf_name, application_pdf_uploaded_at, application_pdf_status')
       .order('created_at', { ascending: false })
       .limit(1000);
 
