@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Settings, Wallet, Building, LayoutGrid, GraduationCap, Calendar, FileText, Image as ImageIcon, HelpCircle, Phone, Mail, FileCheck, BarChart3, Lock, BrainCircuit } from 'lucide-react';
+import { Settings, Wallet, Building, LayoutGrid, GraduationCap, Calendar, FileText, Image as ImageIcon, HelpCircle, Phone, Mail, FileCheck, BarChart3, Lock, BrainCircuit, RefreshCw, Users, CreditCard, Clock, AlertCircle, ArrowUpRight, Search } from 'lucide-react';
 import AriaInsightsPanel from '@/components/admin/AriaInsightsPanel';
 
 const COURSES_PER_PAGE = 6;
@@ -18,6 +18,8 @@ export default function AdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [analytics, setAnalytics] = useState({ loading: true, topCourses: [], recentEvents: [], funnelData: [], totalEvents: 0, eventsToday: 0, uniqueCourses: 0, error: null });
+  const [admissionsDashboard, setAdmissionsDashboard] = useState({ loading: true, error: '', summary: {}, applications: [], transactions: [], source: '' });
+  const [applicationSearch, setApplicationSearch] = useState('');
   const [funnel, setFunnel] = useState({ loading: true, page_visits: 0, aria_chats: 0, apply_starts: 0, apply_completes: 0, enrolled: 0 });
   const [leads, setLeads] = useState({ loading: true, list: [], total: 0 });
   const [enrolledInput, setEnrolledInput] = useState('');
@@ -41,10 +43,23 @@ export default function AdminDashboard() {
       .catch(() => setLeads({ loading: false, list: [], total: 0 }));
   };
 
+  const refreshAdmissionsDashboard = async () => {
+    setAdmissionsDashboard(state => ({ ...state, loading: true, error: '' }));
+    try {
+      const response = await fetch('/api/admin/admissions-dashboard', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load Supabase admissions data.');
+      setAdmissionsDashboard({ loading: false, error: '', ...data });
+    } catch (error) {
+      setAdmissionsDashboard(state => ({ ...state, loading: false, error: error.message || 'Could not load admissions data.' }));
+    }
+  };
+
   useEffect(() => {
-    if (activeTab !== 'analytics') return;
-    refreshAnalytics();
-  }, [activeTab]);
+    if (!auth.authenticated) return;
+    if (activeTab === 'analytics' || activeTab === 'applications') refreshAdmissionsDashboard();
+    if (activeTab === 'analytics') refreshAnalytics();
+  }, [activeTab, auth.authenticated]);
 
   useEffect(() => {
     fetch('/api/data')
@@ -214,6 +229,12 @@ export default function AdminDashboard() {
     { id: 'aria', label: 'ARIA Knowledge', icon: <BrainCircuit size={16} /> },
     { id: 'security', label: 'Security', icon: <Lock size={16} /> },
   ];
+  const navGroups = [
+    { title: 'Workspace', ids: ['analytics', 'applications'] },
+    { title: 'Academic Management', ids: ['courses', 'departments', 'fees', 'letter', 'events'] },
+    { title: 'Website & Content', ids: ['general', 'about', 'blog', 'faqs', 'gallery', 'contact'] },
+    { title: 'System', ids: ['aria', 'security'] },
+  ];
   const mobilePrimaryTabs = ['analytics', 'courses', 'blog', 'applications'];
   const mobilePrimary = tabs.filter(tab => mobilePrimaryTabs.includes(tab.id));
   const mobileMoreGroups = [
@@ -251,6 +272,12 @@ export default function AdminDashboard() {
     <div style={{ minHeight: '100vh', background: '#f0f2f5', fontFamily: 'var(--sans)', overflowX: 'hidden' }}>
       <style>{`
         .admin-layout, .admin-content, .admin-content * { box-sizing: border-box; }
+        .admin-sidebar { scrollbar-width: thin; scrollbar-color: rgba(180,220,205,.35) transparent; }
+        .admin-sidebar::-webkit-scrollbar { width: 6px; }
+        .admin-sidebar::-webkit-scrollbar-track { background: transparent; }
+        .admin-sidebar::-webkit-scrollbar-thumb { background: rgba(180,220,205,.3); border: 0; }
+        @media (min-width: 1600px) { .admin-content { padding: 42px !important; } }
+        @media (max-width: 1100px) and (min-width: 769px) { .admin-sidebar { width: 246px !important; flex-basis: 246px !important; } .admin-layout { gap: 16px !important; padding: 18px !important; } .admin-content { padding: 22px !important; } }
         @media (max-width: 768px) {
           .admin-layout { flex-direction: column !important; padding: 0 0 100px !important; gap: 0 !important; }
           .admin-sidebar { display: none !important; }
@@ -290,27 +317,32 @@ export default function AdminDashboard() {
         <style>{`@media(max-width:768px){.admin-header-title{font-size:16px!important;}}`}</style>
       </div>
 
-      <div className="admin-layout" style={{ display: 'flex', maxWidth: '1300px', margin: '0 auto', gap: '24px', padding: '24px', alignItems: 'flex-start' }}>
+      <div className="admin-layout" style={{ display: 'flex', width: '100%', maxWidth: '1760px', margin: '0 auto', gap: '26px', padding: '28px clamp(18px, 2.4vw, 42px)', alignItems: 'flex-start' }}>
 
         {/* Sidebar */}
-        <div className="admin-sidebar" style={{ width: '240px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '5px', background: 'linear-gradient(180deg,#10251f,#0F3F35)', borderRadius: '20px', padding: '14px', boxShadow: '0 18px 50px rgba(4,28,22,0.18)', position: 'sticky', top: '88px', maxHeight: 'calc(100vh - 120px)', overflowY: 'auto', border: '1px solid rgba(255,255,255,.08)' }}>
-          {tabs.map(t => (
-            <button key={t.id} onClick={() => { setActiveTab(t.id); setSidebarOpen(false); }} style={{
-              display: 'flex', alignItems: 'center', gap: '10px',
-              textAlign: 'left', padding: '12px 14px', borderRadius: '13px', border: activeTab === t.id ? '1px solid rgba(255,255,255,.28)' : '1px solid transparent', cursor: 'pointer',
-              background: activeTab === t.id ? 'linear-gradient(135deg,#1D9E75,#378ADD)' : 'transparent',
-              color: activeTab === t.id ? '#fff' : 'rgba(255,255,255,.72)',
-              fontWeight: activeTab === t.id ? 800 : 650,
-              fontSize: '13px', transition: '0.2s',
-            }}>
-              {t.icon}
-              {t.label}
-            </button>
+        <aside className="admin-sidebar" style={{ width: '292px', flex: '0 0 292px', display: 'flex', flexDirection: 'column', gap: '18px', background: 'linear-gradient(160deg,#102c27 0%,#0b4035 55%,#123c50 100%)', borderRadius: '22px', padding: '20px 15px', boxShadow: '0 22px 60px rgba(4,28,22,0.19)', position: 'sticky', top: '88px', maxHeight: 'calc(100vh - 112px)', overflowY: 'auto', border: '1px solid rgba(255,255,255,.10)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '2px 9px 15px', borderBottom: '1px solid rgba(255,255,255,.12)' }}>
+            <div style={{ width: 42, height: 42, borderRadius: 13, background: 'rgba(255,255,255,.12)', display: 'grid', placeItems: 'center' }}><img src="/kvtc_logo.png" alt="" style={{ width: 31, height: 31, objectFit: 'contain' }} /></div>
+            <div><div style={{ color: '#fff', fontSize: 13, fontWeight: 850, letterSpacing: '.02em' }}>KVTC CONTROL</div><div style={{ color: 'rgba(226,245,238,.62)', fontSize: 10, marginTop: 3, letterSpacing: '.12em', textTransform: 'uppercase' }}>Administration</div></div>
+          </div>
+          {navGroups.map(group => (
+            <div key={group.title}>
+              <div style={{ padding: '0 11px 8px', color: 'rgba(209,235,225,.48)', fontSize: 9, fontWeight: 900, letterSpacing: '.16em', textTransform: 'uppercase' }}>{group.title}</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {group.ids.map(id => {
+                  const t = tabs.find(tab => tab.id === id);
+                  if (!t) return null;
+                  const active = activeTab === t.id;
+                  return <button key={t.id} onClick={() => { setActiveTab(t.id); setSidebarOpen(false); }} aria-current={active ? 'page' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '11px 12px', borderRadius: 12, border: active ? '1px solid rgba(166,237,210,.28)' : '1px solid transparent', cursor: 'pointer', background: active ? 'linear-gradient(110deg,rgba(29,158,117,.34),rgba(47,121,183,.25))' : 'transparent', color: active ? '#fff' : 'rgba(239,249,245,.72)', fontWeight: active ? 800 : 600, fontSize: 12.5, transition: 'background .18s ease, color .18s ease', boxShadow: active ? 'inset 3px 0 0 #53d6a5' : 'none' }}>{t.icon}<span style={{ flex: 1 }}>{t.label}</span>{active && <span style={{ width: 6, height: 6, borderRadius: 99, background: '#65e0b2' }} />}</button>;
+                })}
+              </div>
+            </div>
           ))}
-        </div>
+          <div style={{ marginTop: 'auto', padding: '13px 12px', borderRadius: 13, background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.08)' }}><div style={{ color: '#dff7ed', fontSize: 11, fontWeight: 750 }}>Institution workspace</div><div style={{ color: 'rgba(226,245,238,.55)', fontSize: 10, lineHeight: 1.5, marginTop: 4 }}>Admissions, finance and website operations in one place.</div></div>
+        </aside>
 
         {/* Content Area */}
-        <div className="admin-content" style={{ flex: 1, background: '#fff', padding: '32px', borderRadius: '14px', boxShadow: '0 2px 12px rgba(0,0,0,0.04)', minWidth: 0 }}>
+        <div className="admin-content" style={{ flex: 1, background: '#fff', padding: 'clamp(22px, 2.4vw, 40px)', borderRadius: '20px', boxShadow: '0 10px 40px rgba(15,42,54,0.055)', border: '1px solid #e9eff1', minWidth: 0, minHeight: 'calc(100vh - 120px)' }}>
 
           {/* ── GENERAL SETTINGS ── */}
           {activeTab === 'general' && (
@@ -705,46 +737,49 @@ export default function AdminDashboard() {
           {/* ── APPLICATIONS & PAYMENTS ── */}
           {activeTab === 'applications' && (
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
                 <div>
-                  <h2 style={{ fontFamily: 'var(--serif)', margin: 0, fontSize: '22px' }}>Applications & Payments</h2>
-                  <p style={{ color: '#888', margin: '4px 0 0', fontSize: '13px' }}>View all student applications and M-PESA payments.</p>
+                  <div style={{ color: '#0F6E56', fontSize: 10, fontWeight: 900, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 8 }}>Admissions operations</div>
+                  <h2 style={{ fontFamily: 'var(--serif)', margin: 0, fontSize: 28, color: '#183444' }}>Applications & Payments</h2>
+                  <p style={{ color: '#71818a', margin: '7px 0 0', fontSize: 13 }}>Live records from Supabase — applications matched to their M-PESA checkout transactions.</p>
                 </div>
+                <button onClick={refreshAdmissionsDashboard} disabled={admissionsDashboard.loading} style={{ ...btnStyle, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '11px 16px' }}><RefreshCw size={14} /> {admissionsDashboard.loading ? 'Refreshing…' : 'Refresh records'}</button>
               </div>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '800px' }}>
-                  <thead>
-                    <tr style={{ background: '#f8f7f4', borderBottom: '2px solid #eee' }}>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Date</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Name</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Course Applied</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Phone / Email</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Amount Paid</th>
-                      <th style={{ padding: '12px 16px', fontWeight: 600, fontSize: '13px', color: '#555' }}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(db.applications || []).length === 0 ? (
-                      <tr>
-                        <td colSpan="6" style={{ padding: '24px', textAlign: 'center', color: '#888' }}>No applications received yet.</td>
-                      </tr>
-                    ) : (
-                      db.applications.map(app => (
-                        <tr key={app.id} style={{ borderBottom: '1px solid #eee' }}>
-                          <td style={{ padding: '16px', fontSize: '13px' }}>{new Date(app.date).toLocaleDateString()}</td>
-                          <td style={{ padding: '16px', fontSize: '14px', fontWeight: 600 }}>{app.name}</td>
-                          <td style={{ padding: '16px', fontSize: '13px', color: '#0F6E56' }}>{app.course}</td>
-                          <td style={{ padding: '16px', fontSize: '13px' }}>{app.phone}<br/><span style={{ color: '#888', fontSize: '12px' }}>{app.email}</span></td>
-                          <td style={{ padding: '16px', fontSize: '14px', fontWeight: 600 }}>KSh {app.amount}</td>
-                          <td style={{ padding: '16px' }}>
-                            <span style={{ display: 'inline-block', background: '#E1F5EE', color: '#0F6E56', padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 600 }}>{app.status}</span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+              {admissionsDashboard.error ? <div style={{ border: '1px solid #f2d2cc', background: '#fff8f6', borderRadius: 14, padding: 18, color: '#9b3d2f', marginBottom: 20 }}><div style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 800, marginBottom: 5 }}><AlertCircle size={17} /> Supabase records unavailable</div><p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>{admissionsDashboard.error}</p></div> : null}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(155px,1fr))', gap: 12, marginBottom: 24 }}>
+                {[
+                  ['Applications', admissionsDashboard.summary.totalApplications || 0, Users, '#176b55'],
+                  ['Successful payments', admissionsDashboard.summary.successfulPayments || 0, CreditCard, '#2378a8'],
+                  ['Pending payments', admissionsDashboard.summary.pendingPayments || 0, Clock, '#b7791f'],
+                  ['Needs review', admissionsDashboard.summary.reviewRequiredPayments || 0, AlertCircle, '#b5473a'],
+                  ['Collected', `KSh ${Number(admissionsDashboard.summary.totalCollected || 0).toLocaleString('en-KE')}`, Wallet, '#176b55'],
+                ].map(([label, value, Icon, color]) => <div key={label} style={{ padding: 17, border: '1px solid #e8eef0', borderRadius: 15, background: '#fbfcfc' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}><span style={{ color: '#74838a', fontSize: 11, fontWeight: 750 }}>{label}</span><span style={{ width: 30, height: 30, borderRadius: 10, background: `${color}12`, display: 'grid', placeItems: 'center', color }}><Icon size={15} /></span></div><div style={{ color: '#1d3542', fontWeight: 850, fontSize: 22, letterSpacing: '-.04em' }}>{admissionsDashboard.loading ? '—' : value}</div></div>)}
               </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+                <h3 style={{ color: '#203b49', fontSize: 16, margin: 0 }}>Submitted applications <span style={{ color: '#92a0a6', fontSize: 12, fontWeight: 600 }}>({admissionsDashboard.applications.length})</span></h3>
+                <div style={{ position: 'relative', width: 'min(100%,320px)' }}><Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: '#82939b' }} /><input value={applicationSearch} onChange={e => setApplicationSearch(e.target.value)} placeholder="Search name, course, phone or receipt…" style={{ width: '100%', border: '1px solid #dfe7ea', borderRadius: 10, padding: '10px 12px 10px 36px', fontSize: 12, outlineColor: '#0F6E56' }} /></div>
+              </div>
+              <div style={{ border: '1px solid #e8eef0', borderRadius: 14, overflow: 'hidden', marginBottom: 30 }}>
+                <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', textAlign: 'left' }}>
+                  <thead><tr style={{ background: '#f5f8f8' }}>{['Applicant','Course','Contact','M-PESA receipt','Amount','Payment status','Submitted'].map(h => <th key={h} style={{ padding: '13px 14px', color: '#72828a', fontSize: 10, fontWeight: 850, letterSpacing: '.08em', textTransform: 'uppercase' }}>{h}</th>)}</tr></thead>
+                  <tbody>{admissionsDashboard.loading ? <tr><td colSpan={7} style={{ padding: 30, textAlign: 'center', color: '#87959b' }}>Loading records from Supabase…</td></tr> : admissionsDashboard.error ? <tr><td colSpan={7} style={{ padding: 30, textAlign: 'center', color: '#87959b' }}>Records could not be loaded.</td></tr> : admissionsDashboard.applications.filter(app => [app.applicant_name,app.course,app.phone,app.email,app.payment_reference].join(' ').toLowerCase().includes(applicationSearch.toLowerCase())).map(app => <tr key={app.id} style={{ borderTop: '1px solid #edf1f2' }}>
+                    <td style={{ padding: '14px', color: '#203b49', fontSize: 13, fontWeight: 800 }}>{app.applicant_name}<div style={{ color: '#9aa6ab', fontSize: 10, fontWeight: 500, marginTop: 3 }}>ID: {app.id.slice(0,8)}</div></td>
+                    <td style={{ padding: '14px', color: '#176b55', fontSize: 12, fontWeight: 750 }}>{app.course}</td>
+                    <td style={{ padding: '14px', fontSize: 11, color: '#53656d' }}>{app.phone}<div style={{ color: '#9aa6ab', marginTop: 3 }}>{app.email}</div></td>
+                    <td style={{ padding: '14px', fontSize: 11, fontWeight: 800, color: '#344c58' }}>{app.payment_reference || '—'}</td>
+                    <td style={{ padding: '14px', fontSize: 12, fontWeight: 800, color: '#203b49' }}>KSh {Number(app.admission_amount || 0).toLocaleString('en-KE')}</td>
+                    <td style={{ padding: '14px' }}><span style={{ display: 'inline-flex', padding: '5px 9px', borderRadius: 99, background: app.transaction_status === 'success' ? '#e5f6ef' : app.transaction_status === 'review_required' ? '#fff2e0' : '#edf2f5', color: app.transaction_status === 'success' ? '#176b55' : app.transaction_status === 'review_required' ? '#a15c13' : '#637781', fontSize: 10, fontWeight: 850 }}>{(app.transaction_status || 'unknown').replaceAll('_',' ')}</span></td>
+                    <td style={{ padding: '14px', color: '#7e8d94', fontSize: 11, whiteSpace: 'nowrap' }}>{app.created_at ? new Date(app.created_at).toLocaleDateString('en-KE') : '—'}</td>
+                  </tr>)}{!admissionsDashboard.loading && !admissionsDashboard.error && admissionsDashboard.applications.filter(app => [app.applicant_name,app.course,app.phone,app.email,app.payment_reference].join(' ').toLowerCase().includes(applicationSearch.toLowerCase())).length === 0 && <tr><td colSpan={7} style={{ padding: 30, textAlign: 'center', color: '#87959b' }}>No matching applications found.</td></tr>}</tbody>
+                </table></div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}><h3 style={{ color: '#203b49', fontSize: 16, margin: 0 }}>M-PESA transaction ledger</h3><span style={{ color: '#84939a', fontSize: 11 }}>Latest {admissionsDashboard.transactions.length} transactions from Supabase</span></div>
+              <div style={{ border: '1px solid #e8eef0', borderRadius: 14, overflow: 'hidden' }}><div style={{ overflowX: 'auto' }}><table style={{ width: '100%', minWidth: 850, borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead><tr style={{ background: '#f5f8f8' }}>{['Date','Applicant / Course','Phone','Checkout reference','Receipt','Amount','Status'].map(h => <th key={h} style={{ padding: '13px 14px', color: '#72828a', fontSize: 10, fontWeight: 850, letterSpacing: '.08em', textTransform: 'uppercase' }}>{h}</th>)}</tr></thead>
+                <tbody>{admissionsDashboard.loading ? <tr><td colSpan={7} style={{ padding: 25, textAlign: 'center', color: '#87959b' }}>Loading transactions…</td></tr> : admissionsDashboard.transactions.map(tx => <tr key={tx.checkout_request_id} style={{ borderTop: '1px solid #edf1f2' }}>
+                  <td style={{ padding: 13, fontSize: 11, color: '#7e8d94' }}>{tx.updated_at ? new Date(tx.updated_at).toLocaleString('en-KE') : '—'}</td><td style={{ padding: 13, fontSize: 12, color: '#203b49', fontWeight: 750 }}>{tx.applicant_name || 'Applicant not submitted'}<div style={{ color: '#93a0a6', fontSize: 10, fontWeight: 500 }}>{tx.course}</div></td><td style={{ padding: 13, fontSize: 11 }}>{tx.payment_phone || tx.phone || '—'}</td><td style={{ padding: 13, fontSize: 10, color: '#637781' }}>{tx.checkout_request_id}</td><td style={{ padding: 13, fontSize: 11, fontWeight: 800 }}>{tx.payment_reference || 'Awaiting receipt'}</td><td style={{ padding: 13, fontSize: 12, fontWeight: 800 }}>KSh {Number(tx.amount || 0).toLocaleString('en-KE')}</td><td style={{ padding: 13 }}><span style={{ fontSize: 10, fontWeight: 850, textTransform: 'capitalize', color: tx.status === 'success' ? '#176b55' : tx.status === 'review_required' ? '#a15c13' : tx.status === 'failed' ? '#b5473a' : '#9a6a1c' }}>{String(tx.status || '').replaceAll('_',' ')}</span></td>
+                </tr>)}{!admissionsDashboard.loading && !admissionsDashboard.error && admissionsDashboard.transactions.length === 0 && <tr><td colSpan={7} style={{ padding: 25, textAlign: 'center', color: '#87959b' }}>No M-PESA transactions have been recorded yet.</td></tr>}</tbody>
+              </table></div></div>
             </div>
           )}
 
@@ -962,7 +997,43 @@ export default function AdminDashboard() {
           {/* ── ANALYTICS ── */}
           {activeTab === 'analytics' && (
             <div>
-              <h2 style={{ fontFamily: 'var(--serif)', marginBottom: '6px', fontSize: '22px' }}>📊 Analytics Dashboard</h2>
+              <section style={{ marginBottom: 30 }}>
+                <div style={{ borderRadius: 22, padding: 'clamp(22px,3vw,34px)', color: '#fff', background: 'radial-gradient(circle at 85% 15%,rgba(91,190,160,.28),transparent 28%),linear-gradient(125deg,#102d35 0%,#0e5546 58%,#176b65 100%)', position: 'relative', overflow: 'hidden', boxShadow: '0 18px 42px rgba(16,61,55,.17)' }}>
+                  <div style={{ position: 'relative', zIndex: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 20, flexWrap: 'wrap' }}>
+                    <div><div style={{ color: '#a8e4ce', fontSize: 10, fontWeight: 900, letterSpacing: '.18em', textTransform: 'uppercase', marginBottom: 10 }}>KVTC · Administration</div><h2 style={{ fontFamily: 'var(--serif)', fontSize: 'clamp(25px,3vw,36px)', lineHeight: 1.15, margin: 0, color: '#fff' }}>Institution overview</h2><p style={{ color: 'rgba(239,250,246,.72)', fontSize: 13, margin: '10px 0 0', maxWidth: 520 }}>A clear operational view of admissions, payment collections, and the activity happening across your institution.</p></div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button onClick={() => setActiveTab('applications')} style={{ border: 0, borderRadius: 10, padding: '11px 15px', background: '#fff', color: '#124d40', fontWeight: 850, fontSize: 12, cursor: 'pointer' }}>Review admissions <ArrowUpRight size={13} style={{ verticalAlign: 'middle', marginLeft: 5 }} /></button><button onClick={refreshAdmissionsDashboard} style={{ border: '1px solid rgba(255,255,255,.25)', borderRadius: 10, padding: '10px 13px', background: 'rgba(255,255,255,.08)', color: '#fff', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}><RefreshCw size={13} style={{ verticalAlign: 'middle', marginRight: 6 }} />Refresh</button></div>
+                  </div>
+                  <div style={{ position: 'absolute', right: -35, bottom: -120, width: 310, height: 310, border: '1px solid rgba(255,255,255,.09)', borderRadius: '50%' }} />
+                  <div style={{ position: 'absolute', right: 35, bottom: -90, width: 220, height: 220, border: '1px solid rgba(255,255,255,.08)', borderRadius: '50%' }} />
+                </div>
+                {admissionsDashboard.error && <div style={{ marginTop: 14, border: '1px solid #f2d2cc', background: '#fff8f6', borderRadius: 12, padding: 13, color: '#9b3d2f', fontSize: 12 }}><strong>Admissions data:</strong> {admissionsDashboard.error}</div>}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(175px,1fr))', gap: 13, marginTop: 16 }}>
+                  {[
+                    { label: 'Total applications', value: admissionsDashboard.summary.totalApplications, icon: Users, tint: '#e8f5ef', color: '#176b55', note: `${admissionsDashboard.summary.applicationsToday || 0} received today` },
+                    { label: 'Successful payments', value: admissionsDashboard.summary.successfulPayments, icon: CreditCard, tint: '#eaf2fb', color: '#2f79b7', note: 'Confirmed M-PESA receipts' },
+                    { label: 'Pending payments', value: admissionsDashboard.summary.pendingPayments, icon: Clock, tint: '#fff4df', color: '#a56b18', note: 'Awaiting confirmation' },
+                    { label: 'Payments for review', value: admissionsDashboard.summary.reviewRequiredPayments, icon: AlertCircle, tint: '#fff0ed', color: '#b5473a', note: 'Needs staff attention' },
+                    { label: 'Total collections', value: `KSh ${Number(admissionsDashboard.summary.totalCollected || 0).toLocaleString('en-KE')}`, icon: Wallet, tint: '#edf4f2', color: '#176b55', note: `KSh ${Number(admissionsDashboard.summary.collectionsToday || 0).toLocaleString('en-KE')} today` },
+                  ].map(card => <div key={card.label} style={{ border: '1px solid #e8eef0', borderRadius: 15, background: '#fff', padding: 17, boxShadow: '0 5px 18px rgba(20,55,68,.035)' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ color: '#74838a', fontSize: 11, fontWeight: 750 }}>{card.label}</span><span style={{ width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center', background: card.tint, color: card.color }}><card.icon size={16} /></span></div><div style={{ marginTop: 12, color: '#1c3541', fontSize: 25, fontWeight: 900, letterSpacing: '-.04em' }}>{admissionsDashboard.loading ? '—' : (card.value ?? 0)}</div><div style={{ color: '#91a0a6', fontSize: 10, marginTop: 5 }}>{card.note}</div></div>)}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.35fr) minmax(280px,.85fr)', gap: 14, marginTop: 15 }}>
+                  <div style={{ border: '1px solid #e8eef0', borderRadius: 16, padding: 19, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}><div><h3 style={{ margin: 0, color: '#203b49', fontSize: 15 }}>Latest applications</h3><p style={{ margin: '4px 0 0', color: '#93a0a6', fontSize: 11 }}>Most recently submitted to KVTC</p></div><button onClick={() => setActiveTab('applications')} style={{ border: 0, background: 'transparent', color: '#176b55', fontSize: 11, fontWeight: 850, cursor: 'pointer' }}>View all →</button></div>
+                    {admissionsDashboard.loading ? <p style={{ color: '#94a3a8', fontSize: 12 }}>Loading live admissions…</p> : admissionsDashboard.applications.length ? admissionsDashboard.applications.slice(0,5).map(app => <div key={app.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '11px 0', borderTop: '1px solid #f0f3f4' }}><div style={{ minWidth: 0 }}><div style={{ color: '#263e49', fontSize: 12, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{app.applicant_name}</div><div style={{ color: '#93a0a6', fontSize: 10, marginTop: 3 }}>{app.course}</div></div><div style={{ textAlign: 'right', flexShrink: 0 }}><div style={{ color: '#203b49', fontSize: 11, fontWeight: 800 }}>KSh {Number(app.admission_amount || 0).toLocaleString('en-KE')}</div><div style={{ color: app.transaction_status === 'success' ? '#176b55' : '#a56b18', fontSize: 9, marginTop: 3, textTransform: 'capitalize' }}>{String(app.transaction_status || '').replaceAll('_',' ')}</div></div></div>) : <p style={{ color: '#94a3a8', fontSize: 12 }}>No submitted applications yet.</p>}
+                  </div>
+                  <div style={{ border: '1px solid #e8eef0', borderRadius: 16, padding: 19 }}>
+                    <h3 style={{ margin: 0, color: '#203b49', fontSize: 15 }}>Payment pulse</h3><p style={{ margin: '4px 0 13px', color: '#93a0a6', fontSize: 11 }}>Current transaction status breakdown</p>
+                    {[
+                      ['Successful', admissionsDashboard.summary.successfulPayments, '#1b8a64'],
+                      ['Pending', admissionsDashboard.summary.pendingPayments, '#d49a36'],
+                      ['Needs review', admissionsDashboard.summary.reviewRequiredPayments, '#c15b49'],
+                      ['Failed', admissionsDashboard.summary.failedPayments, '#87969d'],
+                    ].map(([label,value,color]) => <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderTop: '1px solid #f0f3f4' }}><span style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#62747c', fontSize: 11 }}><span style={{ width: 7, height: 7, borderRadius: 99, background: color }} />{label}</span><strong style={{ color: '#203b49', fontSize: 13 }}>{admissionsDashboard.loading ? '—' : (value || 0)}</strong></div>)}
+                    <button onClick={() => setActiveTab('applications')} style={{ marginTop: 10, width: '100%', border: '1px solid #dce8e4', borderRadius: 9, padding: 10, background: '#f6faf8', color: '#176b55', fontSize: 11, fontWeight: 850, cursor: 'pointer' }}>Open payment ledger</button>
+                  </div>
+                </div>
+              </section>
+              <div style={{ borderTop: '1px solid #eaf0f1', paddingTop: 24 }}><h2 style={{ fontFamily: 'var(--serif)', marginBottom: '6px', fontSize: '22px' }}>📊 Website & ARIA Intelligence</h2>
               <p style={{ color: '#888', marginBottom: '28px', fontSize: '14px' }}>Real-time intelligence from ARIA conversations and student interactions.</p>
               {analytics.loading ? (
                 <div style={{ textAlign: 'center', padding: '60px', color: '#888' }}>Loading analytics…</div>
@@ -1205,6 +1276,7 @@ export default function AdminDashboard() {
 
                 </div>
               )}
+              </div>
             </div>
           )}
 
