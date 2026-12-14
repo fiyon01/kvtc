@@ -272,6 +272,19 @@ export default function AdminDashboard() {
     <div style={{ minHeight: '100vh', background: '#f0f2f5', fontFamily: 'var(--sans)', overflowX: 'hidden' }}>
       <style>{`
         .admin-layout, .admin-content, .admin-content * { box-sizing: border-box; }
+        @media (min-width: 1101px) {
+          .admin-header {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            width: 100% !important;
+            z-index: 110 !important;
+          }
+          .admin-layout {
+            padding-top: 88px !important;
+          }
+        }
         .admin-sidebar { scrollbar-width: thin; scrollbar-color: rgba(180,220,205,.35) transparent; }
         .admin-sidebar::-webkit-scrollbar { width: 6px; }
         .admin-sidebar::-webkit-scrollbar-track { background: transparent; }
@@ -302,7 +315,7 @@ export default function AdminDashboard() {
       `}</style>
 
       {/* Header */}
-      <div style={{ background: '#fff', borderBottom: '1px solid rgba(0,0,0,0.08)', padding: '0 24px', position: 'sticky', top: 0, zIndex: 100, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
+      <div className="admin-header" style={{ background: '#fff', borderBottom: '1px solid rgba(0,0,0,0.08)', padding: '0 24px', position: 'sticky', top: 0, zIndex: 100, boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: '1300px', margin: '0 auto', height: '64px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <img src="/kvtc_logo.png" alt="KVTC" className="kvtc-logo-crop" style={{ width: '40px', height: '40px' }} />
